@@ -644,7 +644,7 @@ let collapseTimer: ReturnType<typeof setTimeout> | null = null
 /**
  * simple 输入框生效高度同步：
  * - 非 null（拖拽/展开）：立即切内容自适应，root max-height 过渡驱动卡片跟随增高；
- * - null（收起）：动画期间保持自适应让卡片跟随收缩，动画结束再回落固定 126px，避免边框跳变。
+ * - null（收起）：动画期间保持自适应让卡片跟随收缩，动画结束清除手动高度态；autoGrow 关闭时回落固定 126px，开启时由内容高度接管。
  */
 function onSimpleHeightChange(height: number | null) {
   if (collapseTimer) {
@@ -1046,6 +1046,7 @@ defineExpose({
     :class="{
       'message-input--mobile': isMobile,
       'message-input--simple-pc': !isMobile && inputMode === 'simple',
+      'message-input--simple-auto-grow': !isMobile && inputMode === 'simple' && inputConfig?.autoGrow !== false,
       'message-input--simple-dragged': !isMobile && inputMode === 'simple' && simpleDragged,
     }"
     :style="!isMobile && props.keyboardHeight ? { paddingBottom: `${props.keyboardHeight}px` } : undefined"
@@ -1326,13 +1327,17 @@ defineExpose({
     var(--uikit-input-focus-ring, 0 0 0 2px rgba(51, 177, 255, 0.2));
 }
 
-/* simple 模式（PC）：卡片默认 126px（root 内容 108：工具栏 28 + 间距 8 + 三行文本区 72，加 chrome 18：上下 padding 8；对齐设计稿 msg_input 默认态 124px），flex 列布局让输入框撑满（引用条/编辑条在场时挤压输入区，不改变卡片总高）；
-   展开/收起动画由 simple-input root 的 height 过渡驱动（卡片 auto 高度逐帧跟随） */
+/* simple 模式（PC）：关闭 autoGrow 时固定 126px（root 内容 108：工具栏 28 + 间距 8 + 三行文本区 72，加 chrome 18）；
+   默认自适应时由 simple-input root 的内容高度驱动整张卡片，单行起步，展开/收起动画逐帧跟随 */
 .message-input--simple-pc {
   display: flex;
   flex-direction: column;
   height: 126px;
   transition: box-shadow var(--uikit-anim-duration) var(--uikit-anim-easing);
+}
+
+.message-input--simple-auto-grow {
+  height: auto;
 }
 
 /* simple 模式自定义高度态（拖拽/展开）：退出固定高度，内容自适应（min-height 兜底） */

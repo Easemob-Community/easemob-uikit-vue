@@ -340,6 +340,10 @@ export interface ChatConfig {
     selectionColor?: string
     /** 最大输入长度，0 或不设置表示无限制 */
     maxLength?: number
+    /** PC simple 是否随内容自动增高，默认 true；false 恢复固定高度 / Whether PC simple input grows with content, default true; false restores fixed height */
+    autoGrow?: boolean
+    /** autoGrow 时 textarea 内容区最大高度（px），默认 150；不含工具栏、引用与附件 / Maximum textarea content height in pixels when autoGrow is enabled, default 150; excludes toolbar, quote and attachments */
+    maxHeight?: number
     /** 提及配置（@） */
     mention?: {
       /** 联系人列表（也可从外部通过 chat-container 灌入） */

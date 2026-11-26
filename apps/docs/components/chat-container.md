@@ -109,6 +109,24 @@ function toggleGroupAnnouncementBar() {
 
 这些开关仅控制顶部横幅：置顶/取消置顶操作仍由 `messageAction.enablePin` 控制；隐藏群公告横幅不会停止公告预拉，也不影响会话详情抽屉中的公告查看与编辑。
 
+## PC simple 多行输入自适应
+
+PC 端 `simple` 输入框默认从单行内容高度起步，随内容自动撑高整张输入卡片；textarea 达到 `maxHeight` 后停止增高并转为内部滚动。删除内容、发送清空或切换草稿后，高度会随当前内容重新计算，清空后回落到单行。
+
+```ts
+const chatConfig = {
+  input: {
+    mode: 'simple',
+    autoGrow: true,
+    maxHeight: 150,
+  },
+}
+```
+
+- **`autoGrow`**：默认 `true`；设为 `false` 可恢复固定 126px 卡片的旧行为。
+- **`maxHeight`**：默认 `150`，仅限制 textarea 内容区高度，不包含工具栏、引用条、附件区和卡片边框。
+- **手动调整**：拖拽或展开后优先使用手动高度，收起后恢复当前内容的自适应高度；普通输入增高不会触发展开状态。
+
 ## API
 
 <!-- @include: ../.vitepress/gen/chat-container.md -->

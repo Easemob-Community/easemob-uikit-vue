@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useResizeObserver } from '@vueuse/core'
 import { MESSAGE_TYPE, useLocale, useToast } from '@easemob-community/uikit-core'
 import { useResizable, useViewport } from '@easemob-community/uikit-core'
 import { filterActiveMentions } from '../../../utils/mention'
@@ -46,9 +47,9 @@ const emit = defineEmits<{
   (e: 'mention-close'): void
   (e: 'typing'): void
   (e: 'focus'): void
-  /** 展开视觉态变化（高度达到/低于 212px；供上层切换角标图标、关闭锚点弹层） */
+  /** 手动展开视觉态变化（拖拽/展开高度达到或低于 212px；供上层切换角标图标、关闭锚点弹层） */
   (e: 'expand-change', expanded: boolean): void
-  /** 生效高度变化（null 表示恢复默认 126px 卡片；供上层切换卡片固定/自适应高度） */
+  /** 手动高度变化（null 表示退出拖拽/展开，恢复默认或内容自适应高度） */
   (e: 'height-change', height: number | null): void
   /** PC 录音模式开关变化（供上层隐藏卡片右上角展开角标等不相容 UI） */
   (e: 'voice-mode-change', active: boolean): void
@@ -108,20 +109,34 @@ const EXPAND_CARD_HEIGHT = 212
 /** 是否显示拖拽手柄（PC 且未通过 config 关闭；展开态也可拖拽，高度语义见 expandedVisual） */
 const showResizeHandle = computed(() => !isMobile.value && props.config?.resizable !== false)
 
-/** 输入区内容总高度（拖拽/展开后设置，null 表示默认 126px 卡片自适应） */
+/** 输入区内容总高度（拖拽/展开后设置，null 表示默认或内容自适应高度） */
 const customHeight = ref<number | null>(null)
+
+const AUTO_GROW_MIN_HEIGHT = 24
+const AUTO_GROW_DEFAULT_MAX_HEIGHT = 150
+const INPUT_CHROME_HEIGHT = 36
 
 /** 默认内容高度（卡片 126px 时的 root 高度初值 108 = 126 - 18 chrome：工具栏 28 + 间距 8 + 三行文本区 72，挂载后按实际测量值校准） */
 const defaultContentHeight = ref(108)
-const baseEffectiveHeight = computed(() => customHeight.value ?? defaultContentHeight.value)
+const autoTextareaHeight = ref(AUTO_GROW_MIN_HEIGHT)
+const autoContentHeight = computed(() => autoTextareaHeight.value + INPUT_CHROME_HEIGHT)
+const autoGrowEnabled = computed(() => !isMobile.value && props.config?.autoGrow !== false)
+const autoGrowMaxHeight = computed(() => {
+  const configured = props.config?.maxHeight
+  const maxHeight = typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+    ? configured
+    : AUTO_GROW_DEFAULT_MAX_HEIGHT
+  return Math.max(AUTO_GROW_MIN_HEIGHT, maxHeight)
+})
+const baseEffectiveHeight = computed(() => customHeight.value ?? (autoGrowEnabled.value ? autoContentHeight.value : defaultContentHeight.value))
 const attachmentExtraHeight = computed(() => props.enableMultiBody && attachments.value.length > 0 ? 88 : 0)
 const effectiveHeight = computed(() => baseEffectiveHeight.value + attachmentExtraHeight.value)
 
 /**
- * 展开视觉态（融合拖拽与展开）：当前高度达到展开高度即视为「已展开」，
- * 角标据此切换 topright/spread（可放大）与 topright/singularity（可恢复）。
+ * 展开视觉态（仅拖拽与手动展开）：手动高度达到展开高度即视为「已展开」，
+ * 内容自动增高不参与；角标据此切换 topright/spread（可放大）与 topright/singularity（可恢复）。
  */
-const expandedVisual = computed(() => baseEffectiveHeight.value + CARD_CHROME_PX >= EXPAND_CARD_HEIGHT)
+const expandedVisual = computed(() => customHeight.value !== null && customHeight.value + CARD_CHROME_PX >= EXPAND_CARD_HEIGHT)
 
 /** 拖拽手柄 ref */
 const resizeHandleRef = ref<HTMLElement>()
@@ -157,7 +172,7 @@ function syncResizeSize() {
   })
 }
 
-/** 角标点击：未展开 → 升到 212px；已展开（含拖拽超过 212）→ 恢复默认 126px。内容与光标保留 */
+/** 角标点击：未展开 → 升到 212px；已展开（含拖拽超过 212）→ 恢复默认或内容自适应高度。内容与光标保留 */
 function toggleExpand() {
   customHeight.value = expandedVisual.value ? null : EXPAND_CARD_HEIGHT - CARD_CHROME_PX
   emit('height-change', resolveSimpleInputHeightChange(customHeight.value, attachmentExtraHeight.value, effectiveHeight.value))
@@ -234,7 +249,7 @@ function onInput() {
 
 /** 键盘事件 */
 function onKeydown(e: KeyboardEvent) {
-  // 展开视觉态（含拖拽超过 212px）下 Esc 恢复默认高度（mention 弹层打开时让弹层先处理 Esc）
+  // 手动展开视觉态（含拖拽超过 212px）下 Esc 恢复默认或内容自适应高度（mention 弹层打开时让弹层先处理 Esc）
   if (e.key === 'Escape' && expandedVisual.value && !props.mentionOpen) {
     e.preventDefault()
     toggleExpand()
@@ -397,6 +412,45 @@ function closePanel() {
 /** 输入框元素引用（textarea 或 Input 组件实例） */
 const textareaRef = ref<HTMLTextAreaElement>()
 const inputComponentRef = ref<InstanceType<typeof Input>>()
+
+function clearAutoGrowStyles() {
+  const el = textareaRef.value
+  if (!el)
+    return
+  el.style.height = ''
+  el.style.overflowY = ''
+  el.style.flex = ''
+}
+
+function syncAutoGrowHeight() {
+  const el = textareaRef.value
+  if (!el || !autoGrowEnabled.value || customHeight.value !== null)
+    return
+  // 自适应态禁止 flex 拉伸；否则 height:auto 仍保持旧高度，scrollHeight 会被可视高度污染，清空后无法回缩。
+  el.style.flex = '0 0 auto'
+  el.style.height = 'auto'
+  const contentHeight = el.scrollHeight
+  const targetHeight = Math.min(Math.max(contentHeight, AUTO_GROW_MIN_HEIGHT), autoGrowMaxHeight.value)
+  autoTextareaHeight.value = targetHeight
+  el.style.height = `${targetHeight}px`
+  el.style.overflowY = contentHeight > autoGrowMaxHeight.value ? 'auto' : 'hidden'
+}
+
+watch([text, autoGrowEnabled, autoGrowMaxHeight, customHeight], () => {
+  if (autoGrowEnabled.value && customHeight.value === null)
+    nextTick(syncAutoGrowHeight)
+  else
+    clearAutoGrowStyles()
+})
+
+let autoGrowObservedWidth: number | undefined
+useResizeObserver(textareaRef, (entries) => {
+  const width = entries[0]?.contentRect.width
+  if (width === undefined || width === autoGrowObservedWidth)
+    return
+  autoGrowObservedWidth = width
+  syncAutoGrowHeight()
+})
 
 /** 获取底层 input/textarea 元素 */
 function getInputEl(): HTMLInputElement | HTMLTextAreaElement | undefined {
@@ -564,6 +618,7 @@ onMounted(() => {
   nextTick(() => {
     if (rootRef.value && customHeight.value === null)
       defaultContentHeight.value = rootRef.value.clientHeight
+    syncAutoGrowHeight()
   })
   if (props.config?.autoFocus) {
     const el = getInputEl()
@@ -817,7 +872,7 @@ defineExpose({
   flex-direction: column;
   gap: var(--uikit-container-gap, 8px);
   background-color: transparent;
-  /* basis 取内联 height（默认 108 / 展开 194 / 拖拽值），shrink 保留：引用条在场时输入区可被挤压 */
+  /* basis 取内联 height（固定模式 108 / 内容自适应 60 起 / 展开 194 / 拖拽值），shrink 保留：引用条在场时输入区可被挤压 */
   flex: 1 1 auto;
   min-height: 0;
   /* 展开/收起（角标点击、Esc）平滑过渡；拖拽跟手时经 --resizing 关闭 */
@@ -896,6 +951,8 @@ defineExpose({
 
 .simple-input__textarea {
   flex: 1;
+  width: 100%;
+  box-sizing: border-box;
   min-height: 0;
   /* 内边距由卡片层提供（--uikit-input-padding-y/x），文本与工具栏图标共用卡片左缘（设计稿 px-12 py-8） */
   padding: 0;
