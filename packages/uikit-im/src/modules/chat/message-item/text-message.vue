@@ -319,6 +319,8 @@ function onMentionClick(userId: string, event: MouseEvent) {
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .text-message--self {
@@ -326,12 +328,14 @@ function onMentionClick(userId: string, event: MouseEvent) {
 }
 
 .text-message__bubble {
+  box-sizing: border-box;
+  max-width: 100%;
   padding: 12px 14px;
   border-radius: var(--uikit-bubble-radius, 16px);
   background-color: var(--uikit-bubble-bg-other);
   color: var(--uikit-bubble-text-other);
   font-size: var(--uikit-font-size-15);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   word-break: normal;
 }
 
