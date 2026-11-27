@@ -496,6 +496,41 @@ describe('会话并集合并（mergeWithExistingConversations）', () => {
     expect(conversationList.map(c => c.id)).toEqual(['u1', 'keep'])
   })
 
+  it('patch.removed 删除当前会话时先清空当前 ID，避免被列表同步补回', async () => {
+    const { stores, conversationList } = makeStores([
+      makeCvs('gone', { name: '当前群', lastMessageTime: 80 }),
+      makeCvs('keep', { name: '保留', lastMessageTime: 60 }),
+    ])
+    stores.conversation.currentConversationId = 'gone'
+    const currentCvs = conversationList.find(c => c.id === 'gone')!
+    vi.mocked(stores.conversation.deleteConversation).mockImplementation((id) => {
+      const index = conversationList.findIndex(c => c.id === id)
+      if (index >= 0)
+        conversationList.splice(index, 1)
+      if (stores.conversation.currentConversationId === id)
+        stores.conversation.currentConversationId = null
+    })
+    vi.mocked(stores.conversation.setConversationList).mockImplementation((list) => {
+      conversationList.length = 0
+      conversationList.push(...list)
+      if (stores.conversation.currentConversationId === 'gone' && !list.some(c => c.id === 'gone'))
+        conversationList.unshift(currentCvs)
+    })
+    const handlers = createChatHandlers(makeClient(), stores)
+
+    handlers.onConversationListUpdate?.(makeListUpdatePayload(
+      [makeRawCvs('u1', { conversationName: 'Alice', lastMessageAt: 100 })],
+      { reset: true, removed: [{ conversationId: 'gone', conversationType: 'groupChat' }] },
+    ))
+    await flushPersist()
+
+    expect(conversationList.map(c => c.id)).toEqual(['u1', 'keep'])
+    expect(stores.conversation.currentConversationId).toBeNull()
+    expect(stores.conversation.deleteConversation).toHaveBeenCalledWith('gone')
+    expect(vi.mocked(stores.conversation.deleteConversation).mock.invocationCallOrder[0])
+      .toBeLessThan(vi.mocked(stores.conversation.setConversationList).mock.invocationCallOrder[0]!)
+  })
+
   it('重叠会话：SDK 字段覆盖，draft / draftTime / isMuted / remindType / 已补全 name 保留', async () => {
     const { stores, conversationList } = makeStores([
       makeCvs('u1', {

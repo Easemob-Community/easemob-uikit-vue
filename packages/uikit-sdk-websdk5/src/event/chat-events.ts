@@ -471,6 +471,10 @@ export function createChatHandlers(
       const effective = removedIds.size > 0 ? merged.filter(c => !removedIds.has(c.id)) : merged
 
       if (payload.patch.reset || payload.patch.removed.length > 0) {
+        // 先清空被删会话的当前选中态，避免 setConversationList 的保留当前会话逻辑将其补回
+        for (const id of removedIds) {
+          stores.conversation.deleteConversation(id)
+        }
         stores.conversation.setConversationList(effective)
       }
       else {
