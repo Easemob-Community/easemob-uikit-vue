@@ -62,6 +62,14 @@
 - **边界**：首轮仍需 `会话数/20` 次请求；若还要再降，可评估改用 `getConversationListByRemindType` 只拉非默认项（需先确认服务端语义与 DURATION/INTERVAL 规则覆盖）。
 - **关联 skill**：`uikit-log-analysis` / `uikit-sdk-adapter-architecture`
 
+### [ ] D157. 大量消息虚拟滚动：封顶后发送不置底、程序置底坐标失真与高度模型漂移
+
+- **现象**：消息数超过 100 进入 `MessageVirtualList` 后，自己发送消息可能不自动置底；点击输入框或程序置底后出现断档/大面积空白，手动滚动一下又恢复。达到默认 300 条上限后，发送不置底成为确定性问题。
+- **证据**：`modules/chat/message-list/message-list.vue` 仅以 `messages.length` 识别新消息，而 `store/message.ts` 满 300 条后增一删一，长度不变；`message-virtual-list.vue` 的 `scrollToBottom()` 将内部坐标写成未钳制的 `scrollHeight`，与真实 DOM `scrollTop` 不一致；可见区/padding 累加漏算 `gap`，实测行高却包含随当前末项变化的 padding，且虚拟模式无视口与行高 ResizeObserver 补偿。
+- **方案**：见 [MESSAGE-VIRTUAL-SCROLL-FIX-PLAN.md](docs/MESSAGE-VIRTUAL-SCROLL-FIX-PLAN.md)。采用无依赖原生重构：尾部身份追加快照、统一 key/offsets 几何模型、真实 DOM 滚动状态、行与视口批量测量、prepend key 锚点；保持公开 props/emits/expose 契约，滚动期复杂度由约 `O(n)` 降为 `O(log n+k)`。
+- **风险**：重点覆盖变高测量循环、满额批量追加未读、prepend 二次跳动、快速滚动 buffer 不足、模式切换 observer 重绑、rAF 卸载竞争与原生 scroll anchoring 双重补偿；性能指标须浏览器实测，不以复杂度分析代替。
+- **关联 skill**：`uikit-message-rendering` / `uikit-component-authoring` / `uikit-h5-adaptation` / `uikit-release-build`
+
 ### [ ] D156. 会话列表全量挂载，规划独立的虚拟滚动组件逐步替换
 
 - **现状**：`conversation-list.vue` 对 `filteredConversationList` 直接 `v-for` 全量挂载并实例化 `ConversationItem`（含长按/弹层等）。压测实测：1004 条从列表更新到首个分片请求约 **0.7s**，1360 条约 **1.5s**（`easemob-uikit-im-logs-2026-11-18T09-14-48.log` 17:13:55.313→56.016；`09-54-39.log` 17:52:22.587→24.115），首屏挂载已是资料拉取之后的下一瓶颈。
