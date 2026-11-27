@@ -5,8 +5,10 @@
 
 /** 运行环境信息 */
 export interface DownloadEnvironment {
-  /** 是否微信内嵌浏览器 */
+  /** 是否微信内嵌浏览器（企业微信 UA 同时含 MicroMessenger，也会命中） */
   isWechat: boolean
+  /** 是否企业微信内嵌浏览器（UA 含 wxwork，此时 isWechat 同为 true） */
+  isWeCom: boolean
   /** 是否 iOS 设备 */
   isIOS: boolean
   /** 是否 Android 设备 */
@@ -37,12 +39,49 @@ export interface DownloadOptions {
 export function detectEnvironment(): DownloadEnvironment {
   const ua = navigator.userAgent
   const isWechat = /MicroMessenger/i.test(ua)
+  const isWeCom = /wxwork/i.test(ua)
   const isIOS = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream
   const isAndroid = /Android/i.test(ua)
   const isMobile = isIOS || isAndroid || /Mobile|Tablet/i.test(ua)
   const isPC = !isMobile
 
-  return { isWechat, isIOS, isAndroid, isPC, isMobile }
+  return { isWechat, isWeCom, isIOS, isAndroid, isPC, isMobile }
+}
+
+/** 下载被拦截时的上下文（供引导弹层 / 接入方接管回调使用） */
+export interface DownloadBlockedContext {
+  /** 文件 URL */
+  url: string
+  /** 下载后的文件名 */
+  filename: string
+  /** 检测到的运行环境 */
+  env: DownloadEnvironment
+}
+
+/**
+ * 下载被环境拦截错误（微信/企微内嵌等不支持直接下载的场景）。
+ * 携带结构化上下文，name 保持 'WechatNotSupported' 兼容既有判断。
+ */
+export class DownloadBlockedError extends Error {
+  url: string
+  filename: string
+  env: DownloadEnvironment
+
+  constructor(ctx: DownloadBlockedContext) {
+    super('WechatWebView: download not supported')
+    this.name = 'WechatNotSupported'
+    this.url = ctx.url
+    this.filename = ctx.filename
+    this.env = ctx.env
+  }
+}
+
+/**
+ * 判断错误是否为「下载被环境拦截」（微信/企微内嵌等）。
+ * 兼容旧写法 `err.name === 'WechatNotSupported'`。
+ */
+export function isDownloadBlockedError(err: unknown): err is DownloadBlockedError {
+  return err instanceof Error && err.name === 'WechatNotSupported'
 }
 
 /**
@@ -123,10 +162,9 @@ export async function downloadFile(options: DownloadOptions): Promise<void> {
     throw err
   }
 
-  // 微信内嵌：直接下载不可行，抛出特定错误让上层处理
+  // 微信/企微内嵌：直接下载不可行，抛结构化拦截错误让上层处理
   if (env.isWechat) {
-    const err = new Error('WechatWebView: download not supported')
-    err.name = 'WechatNotSupported'
+    const err = new DownloadBlockedError({ url, filename, env })
     onError?.(err)
     throw err
   }

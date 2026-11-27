@@ -6,10 +6,12 @@ import { CORE_UIKIT_CONTEXT_KEY, INJECTION_KEY, MESSAGE_STATUS } from '@easemob-
 import { useLocale } from '@easemob-community/uikit-core'
 import { useKeyBindings, useToast } from '@easemob-community/uikit-core'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
-import { detectEnvironment, downloadFile } from '@easemob-community/uikit-core'
+import { detectEnvironment, downloadFile, isDownloadBlockedError } from '@easemob-community/uikit-core'
 import type { UiMessage, VideoMessageBody } from '@easemob-community/uikit-core'
 import type { BubbleShape } from '../types'
 import { resolveVideoPlaybackUrl } from './video-message.utils'
+import { useDownloadBlocked } from '../download-guide/use-download-blocked'
+import type { DownloadBlockedStrategy } from '../download-guide/use-download-blocked'
 
 export interface VideoMessageProps {
   message: UiMessage
@@ -27,6 +29,10 @@ const videoClass = computed(() =>
     ? 'video-message__video--square'
     : '',
 )
+
+/** 下载被环境拦截处理策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
+const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedStrategy | undefined>(() => undefined))
+const { resolveBlocked } = useDownloadBlocked(downloadBlocked)
 
 const body = computed(() => props.message.body as VideoMessageBody)
 const playbackUrl = computed(() => {
@@ -107,8 +113,8 @@ async function handleDownload(event: MouseEvent) {
         showToast(t('message.download.success', '下载成功'), 'success')
       },
       onError: (err) => {
-        if (err.name === 'WechatNotSupported') {
-          showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
+        if (isDownloadBlockedError(err)) {
+          resolveBlocked({ url, filename, env })
         }
         else {
           showToast(t('message.download.failed', '下载失败'), 'error')

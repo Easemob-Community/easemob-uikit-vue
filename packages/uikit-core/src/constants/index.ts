@@ -56,6 +56,12 @@ export const INJECTION_KEY = {
    * undefined/false（如单独使用 EmVoiceMessage）时胶囊仍在 voice-message 内部渲染。
    */
   VOICE_TRANSCRIPT_EXTERNAL: 'voiceTranscriptExternal',
+  /**
+   * 下载被环境拦截处理（config.messageAction.downloadBlocked），message-bubble-wrapper.vue provide /
+   * file-message.vue / video-message.vue inject。值为 ComputedRef<'guide' | 'toast' | DownloadBlockedHandler | undefined>：
+   * undefined 回落默认 'guide'。
+   */
+  DOWNLOAD_BLOCKED: 'downloadBlocked',
 } as const
 
 /** 群组资料字段长度限制（与后端约束对齐） */

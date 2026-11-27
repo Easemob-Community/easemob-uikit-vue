@@ -7,7 +7,8 @@ import { useKeyBindings } from '../../composables/use-key-bindings'
 import { useToast } from '../../composables/use-toast'
 import { CORE_UIKIT_CONTEXT_KEY } from '../../composables/use-uikit'
 import { nextZIndex } from '../../utils/z-index'
-import { detectEnvironment, downloadFile } from '../../utils/download'
+import { detectEnvironment, downloadFile, isDownloadBlockedError } from '../../utils/download'
+import DownloadGuideDialog from '../download-guide/download-guide-dialog.vue'
 
 export interface ImageViewerProps {
   /** 图片 URL 列表（多图相册） */
@@ -22,6 +23,14 @@ export interface ImageViewerProps {
   showNavigator?: boolean
   /** 点击遮罩是否关闭 */
   closeOnClickOverlay?: boolean
+  /**
+   * 下载被环境拦截（微信/企微内嵌等不支持直接下载）时的处理，默认 'guide'：
+   * - 'guide'：弹「浏览器打开下载引导」弹层（自动复制链接 + 分端指引）
+   * - 'toast'：toast 提示「请在浏览器中打开以下载文件」
+   * / How to handle a download blocked by the environment (WeChat/WeCom webview).
+   * Default 'guide' shows an open-in-browser guide dialog; 'toast' keeps the legacy hint.
+   */
+  downloadBlocked?: 'guide' | 'toast'
 }
 
 export interface ImageViewerEmits {
@@ -47,6 +56,7 @@ const props = withDefaults(defineProps<ImageViewerProps>(), {
   showToolbar: true,
   showNavigator: true,
   closeOnClickOverlay: true,
+  downloadBlocked: 'guide',
 })
 
 const emit = defineEmits<ImageViewerEmits>()
@@ -336,6 +346,10 @@ function rotateRight() {
   rotation.value = (rotation.value + 90) % 360
 }
 
+/** 下载被环境拦截时的引导弹层状态 */
+const guideVisible = ref(false)
+const guideCtx = ref<{ url: string, filename: string }>({ url: '', filename: '' })
+
 /** 下载当前图片（文件名从 URL 提取） */
 async function handleDownload() {
   const url = currentSrc.value
@@ -357,8 +371,14 @@ async function handleDownload() {
         showToast(t('message.download.success', '下载成功'), 'success')
       },
       onError: (err) => {
-        if (err.name === 'WechatNotSupported') {
-          showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
+        if (isDownloadBlockedError(err)) {
+          if (props.downloadBlocked === 'guide') {
+            guideCtx.value = { url, filename }
+            guideVisible.value = true
+          }
+          else {
+            showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
+          }
         }
         else {
           showToast(t('message.download.failed', '下载失败'), 'error')
@@ -497,6 +517,11 @@ async function handleDownload() {
         </button>
       </div>
     </div>
+    <DownloadGuideDialog
+      v-model:show="guideVisible"
+      :url="guideCtx.url"
+      :filename="guideCtx.filename"
+    />
   </Teleport>
 </template>
 

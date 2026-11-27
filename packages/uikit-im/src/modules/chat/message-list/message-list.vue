@@ -17,11 +17,12 @@ import type { FileMessageBody, LocationMessageBody, TextMessageBody, UiMessage }
 import type { ChatConfig, MessageActionEvent } from '../types'
 import { useToast } from '@easemob-community/uikit-core'
 import { resolveVoiceToTextErrorMessage } from '../../../composables/use-message-actions'
-import { detectEnvironment, downloadFile } from '@easemob-community/uikit-core'
+import { detectEnvironment, downloadFile, isDownloadBlockedError } from '@easemob-community/uikit-core'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import { createLogger } from '@easemob-community/uikit-core'
 import MessageVirtualList from './message-virtual-list.vue'
 import { createMultiBodyClipboardData } from '../../../composables/multi-body.utils'
+import { useDownloadBlocked } from '../download-guide/use-download-blocked'
 
 const props = defineProps<MessageListProps>()
 
@@ -77,6 +78,9 @@ const virtualListRef = ref<InstanceType<typeof MessageVirtualList>>()
 
 /** 消息列表配置 */
 const messageListConfig = computed(() => props.config?.messageList)
+
+/** 下载被环境拦截处理策略：config.messageAction.downloadBlocked（undefined 回落默认 'guide'） */
+const { resolveBlocked } = useDownloadBlocked(computed(() => props.config?.messageAction?.downloadBlocked))
 
 /** 虚拟滚动阈值 */
 const virtualThreshold = computed(() => messageListConfig.value?.virtualScrollThreshold ?? 100)
@@ -641,8 +645,8 @@ async function handleDownloadMessage(message: UiMessage) {
         showToast(t('message.download.success', '下载成功'), 'success')
       },
       onError: (err) => {
-        if (err.name === 'WechatNotSupported') {
-          showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
+        if (isDownloadBlockedError(err)) {
+          resolveBlocked({ url, filename, env })
         }
         else {
           showToast(t('message.download.failed', '下载失败'), 'error')

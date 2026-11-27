@@ -32,6 +32,7 @@ export type {
   ChatDrawerSlotScope,
   ChatInfoDrawerPage,
   ChatInfoDrawerSlotScope,
+  DownloadBlockedHandler,
   MessageActionItem,
   MessageActionEvent,
   MessageActionType,

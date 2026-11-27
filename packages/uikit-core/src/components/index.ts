@@ -38,6 +38,8 @@ export type { StatusBannerProps, StatusBannerEmits } from './status-banner/statu
 export type { StatusBannerType, StatusBannerItem } from './status-banner/types'
 export { default as EmImageViewer } from './image-viewer/image-viewer.vue'
 export type { ImageViewerProps, ImageViewerEmits } from './image-viewer/image-viewer.vue'
+export { default as EmDownloadGuideDialog } from './download-guide/download-guide-dialog.vue'
+export type { DownloadGuideDialogProps, DownloadGuideDialogEmits } from './download-guide/download-guide-dialog.vue'
 export { default as EmResizable } from './resizable/resizable.vue'
 export type { ResizableProps } from './resizable/resizable.vue'
 export { default as EmSkeleton } from './skeleton/skeleton.vue'
