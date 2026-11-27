@@ -41,6 +41,7 @@ export {
   STREAM_CUSTOM_TYPE,
   STREAM_MESSAGE_STATUS,
 } from '@easemob-community/uikit-core'
+export { MENTION_ALL, isMentionAllValue } from '@easemob-community/uikit-sdk-contract'
 export type {
   AckTypeValue,
   ConversationTypeValue,
@@ -72,6 +73,7 @@ export type {
 } from '@easemob-community/uikit-core'
 
 // Utils
+export { createMentionAllContact, filterActiveMentions, resolveMentionAtList } from './utils/mention'
 export * from './utils/resolve-last-message-text'
 // 消歧：./sdk 全量 re-export（adapter 包）与本模块本地实现同名，显式以本地实现为准
 export { resolveSenderDisplayName, resolveUserDisplayName } from './utils/resolve-last-message-text'

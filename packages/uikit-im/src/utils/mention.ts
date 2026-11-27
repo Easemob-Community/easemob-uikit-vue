@@ -1,4 +1,25 @@
+import { MENTION_ALL } from '@easemob-community/uikit-sdk-contract'
 import type { MentionContact } from '../modules/chat/types'
+
+/**
+ * 创建可注入选择器或 appendMention 的全员 mention 项。
+ * Create a mention-all item for the picker or appendMention injection.
+ */
+export function createMentionAllContact(name: string): MentionContact {
+  return { userId: MENTION_ALL, name, isAll: true }
+}
+
+/**
+ * 将仍有效的 mention 项映射为 em_at_list；全员优先，空列表返回 undefined。
+ * Map active mentions to em_at_list; mention-all takes precedence and an empty list returns undefined.
+ */
+export function resolveMentionAtList(mentions: readonly MentionContact[]): string[] | typeof MENTION_ALL | undefined {
+  if (mentions.length === 0)
+    return undefined
+  if (mentions.some(m => m.isAll))
+    return MENTION_ALL
+  return mentions.map(m => m.userId)
+}
 
 /** @名字组成部分：字母/数字/下划线/中文/@ */
 const NAME_CHAR = /[\w@\u4E00-\u9FA5]/

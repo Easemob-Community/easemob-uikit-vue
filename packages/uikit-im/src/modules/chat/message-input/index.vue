@@ -4,6 +4,7 @@ import { CONVERSATION_TYPE, EmEmojiPicker as EmojiPicker, MESSAGE_TYPE, EmIcon a
 import type { EmojiStickerItem, MultiBodySegmentInput, UiMessage } from '@easemob-community/uikit-core'
 import { useChat } from '../../../composables/use-chat'
 import { toMultiBodyPreview } from '../../../composables/multi-body.utils'
+import { resolveMentionAtList } from '../../../utils/mention'
 import { useQuote } from '../../../composables/use-quote'
 import { useUIKit } from '../../../composables/use-uikit'
 import { provideMessageInputPluginContext } from '../../../composables/use-chat-plugin'
@@ -19,6 +20,7 @@ import { canUseConversationForSend, resolveMultiBodySendPlan, settleInputDraftSe
 import { buildStickerExt } from './sticker'
 import type { MessageInputDraft } from './input-draft'
 import { buildMessageInputDraft, canRestoreInputDraftSnapshot } from './input-draft'
+import { resolveMentionContacts } from './mention-contacts'
 
 const props = defineProps<MessageInputProps>()
 
@@ -152,8 +154,13 @@ const enableMention = computed(() => {
   return true
 })
 
-/** @提及联系人列表：传入的 props 优先，否则取 config */
-const mentionContacts = computed(() => props.mentionContacts ?? inputConfig.value?.mention?.contacts ?? [])
+/** @提及联系人列表：传入的 props 优先，否则取 config；群聊按配置补充全员项 */
+const mentionContacts = computed(() => resolveMentionContacts({
+  contacts: props.mentionContacts ?? inputConfig.value?.mention?.contacts ?? [],
+  isGroup: props.isGroup ?? false,
+  all: inputConfig.value?.mention?.all,
+  defaultAllLabel: t('mention.all'),
+}))
 
 /** SimpleInput 引用 */
 const simpleInputRef = ref<InstanceType<typeof SimpleInput>>()
@@ -213,6 +220,14 @@ function buildExtWithQuote(message = quotedMessage.value): Record<string, any> |
   return { ...buildQuoteExt(message) }
 }
 
+function buildExtWithMentions(message = quotedMessage.value, mentionList?: MentionContact[]): Record<string, any> | undefined {
+  const ext = buildExtWithQuote(message)
+  const atList = resolveMentionAtList(mentionList ?? [])
+  if (atList === undefined)
+    return ext
+  return { ...(ext || {}), em_at_list: atList }
+}
+
 function clearQuoteForSend(context: SendContext) {
   if (quotedMessage.value === context.quote)
     clearQuote()
@@ -248,11 +263,7 @@ async function handleSendText(text: string, mentionList?: MentionContact[], cont
       return false
     }
   }
-  let ext = buildExtWithQuote(context.quote)
-  if (mentionList && mentionList.length > 0) {
-    ext = ext || {}
-    ext.em_at_list = mentionList.map(m => m.userId)
-  }
+  const ext = buildExtWithMentions(context.quote, mentionList)
   const canSend = await runBeforeSend({ type: MESSAGE_TYPE.TEXT, body: { content: text } })
   if (!canSend || !isCurrentConversation(context.conversationId))
     return false
@@ -276,11 +287,7 @@ async function sendComposedMultiBody(
   mentionList?: MentionContact[],
   context = createSendContext(true),
 ): Promise<boolean> {
-  let ext = buildExtWithQuote(context.quote)
-  if (mentionList && mentionList.length > 0) {
-    ext = ext || {}
-    ext.em_at_list = mentionList.map(m => m.userId)
-  }
+  const ext = buildExtWithMentions(context.quote, mentionList)
   const canSend = await runBeforeSend({ type: MESSAGE_TYPE.MULTI_BODY, body: toMultiBodyPreview(bodies) })
   if (!canSend || !isCurrentConversation(context.conversationId))
     return false
@@ -390,11 +397,7 @@ async function handleSendFile(
   if (!file || (type !== MESSAGE_TYPE.IMAGE && typeof file === 'string'))
     return false
 
-  let ext = buildExtWithQuote(context.quote)
-  if (mentionList && mentionList.length > 0) {
-    ext = ext || {}
-    ext.em_at_list = mentionList.map(m => m.userId)
-  }
+  const ext = buildExtWithMentions(context.quote, mentionList)
   const canSend = await runBeforeSend({ type })
   if (!canSend || !isCurrentConversation(context.conversationId))
     return false

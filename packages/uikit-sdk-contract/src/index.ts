@@ -13,6 +13,7 @@ export * from './events'
 
 // 中立纯工具
 export * from './utils/logger'
+export * from './utils/mention'
 export * from './utils/normalize-user-id'
 export * from './utils/record'
 export * from './message-preview'

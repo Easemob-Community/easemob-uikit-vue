@@ -6,7 +6,7 @@ import { INJECTION_KEY, STREAM_CUSTOM_TYPE, STREAM_MESSAGE_STATUS } from '@easem
 import { useLocale } from '@easemob-community/uikit-core'
 import { linkify } from '@easemob-community/uikit-core'
 import type { LinkSegment } from '@easemob-community/uikit-core'
-import { isStreamActive } from '@easemob-community/uikit-sdk-contract'
+import { MENTION_ALL, isMentionAllValue, isStreamActive } from '@easemob-community/uikit-sdk-contract'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import type { TextMessageType } from '../../../store/message'
 import type { BubbleShape, ChatConfig } from '../types'
@@ -50,10 +50,20 @@ const enableMentionHighlight = computed(() => textMessageConfig.value?.enableMen
 /** @提及点击拦截器（优先使用配置回调，其次 emit） */
 const mentionClickHandler = computed(() => textMessageConfig.value?.onMentionClick)
 
+/** 是否为 @所有人 消息（em_at_list 为 All/ALL/all 字符串） */
+const isMentionAllMessage = computed(() => {
+  if (!enableMentionHighlight.value)
+    return false
+  const ext = (props.message as unknown as { ext?: Record<string, any> }).ext
+  return isMentionAllValue(ext?.em_at_list)
+})
+
 /** 提取消息中的 @提及列表（来自 ext.em_at_list） */
 const mentionList = computed(() => {
   if (!enableMentionHighlight.value)
     return []
+  if (isMentionAllMessage.value)
+    return [MENTION_ALL]
   const ext = (props.message as unknown as { ext?: Record<string, any> }).ext
   const list = ext?.em_at_list
   if (Array.isArray(list))
@@ -97,7 +107,7 @@ const msgSegments = computed(() => {
       }
     }
 
-    result.push({ type: 'mention', value: full, userId: name })
+    result.push({ type: 'mention', value: full, userId: isMentionAllMessage.value ? MENTION_ALL : name })
     lastIndex = index + full.length
     match = atRegex.exec(text)
   }

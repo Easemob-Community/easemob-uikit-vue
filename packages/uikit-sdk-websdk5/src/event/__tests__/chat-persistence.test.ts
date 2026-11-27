@@ -182,6 +182,23 @@ beforeAll(() => {
   })
 })
 
+describe('onMessage mention all', () => {
+  it.each(['All', 'ALL', 'all'])('接收 %s 时设置会话与消息 @我状态', (emAtList) => {
+    const { stores } = makeStores()
+    const handlers = createChatHandlers(makeClient(), stores)
+
+    handlers.onMessage?.(makeMsg({
+      to: 'g1',
+      conversationId: 'g1',
+      conversationType: CONVERSATION_TYPE.GROUPCHAT,
+      ext: { em_at_list: emAtList },
+    }) as unknown as HandlerArg<'onMessage'>)
+
+    expect(stores.conversation.setAtMe).toHaveBeenCalledWith('g1', true)
+    expect(stores.message.addAtMeMessage).toHaveBeenCalledWith('g1', 'srv-1')
+  })
+})
+
 describe('chat-events 旁路持久化（persistence）', () => {
   it('onMessage → saveMessage（清洗后 DTO）；chatRoom / CMD 早退不触发', async () => {
     const persistence = makePersistence()

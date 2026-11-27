@@ -18,7 +18,7 @@
 1. 在 rich-input 之外另起一个 tiptap 实例，或误以为「加个 tiptap 扩展」富文本就能发出去；
 2. 想当然用 tiptap 官方 Mention 扩展替换现有手搓 `@` 逻辑，忽略下游 `ext.em_at_list` 契约。
 
-> 核心结论：默认上行只有「纯文本 + mention userId 列表」；`input.features.multiBody: true` 且 adapter 支持时，
+> 核心结论：默认上行只有「纯文本 + mention（成员 userId 数组或全员 `'All'`）」；`input.features.multiBody: true` 且 adapter 支持时，
 > inline 图片与附件会经 `rich-input-multi-body.ts` 按文档顺序投影为 `multi_body` 分段。
 > 想让其他富文本格式真正发出去，仍需先改**下游发送链路**，不是只在 tiptap 加扩展。
 
@@ -126,7 +126,7 @@ async function handleSendRich(_html: string, text: string, mentionList?: Mention
   let ext = buildExtWithQuote()
   if (mentionList && mentionList.length > 0) {
     ext = ext || {}
-    ext.em_at_list = mentionList.map(m => m.userId) // 只留 userId 列表
+    ext.em_at_list = resolveMentionAtList(mentionList) // 成员 userId 数组，或全员 'All'
   }
   sendTextMessage(text, ext) // 只发纯文本 + ext，_html 从未被用到
 }

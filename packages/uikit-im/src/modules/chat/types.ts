@@ -346,10 +346,17 @@ export interface ChatConfig {
     maxHeight?: number
     /** 提及配置（@） */
     mention?: {
-      /** 联系人列表（也可从外部通过 chat-container 灌入） */
+      /** 补充联系人列表；与群成员合并，同 ID 时外部项优先 / Extra contacts merged with group members; external items win on duplicate IDs */
       contacts?: MentionContact[]
       /** 是否仅在群聊中启用，默认 true */
       onlyInGroup?: boolean
+      /** @所有人 配置 / Mention-all options */
+      all?: {
+        /** 是否在群聊选择器中显示全员项，默认 true / Whether to show mention-all in group chats, default true */
+        enabled?: boolean
+        /** 全员项展示与插入文案，默认跟随 locale / Display and insertion label, defaults to the active locale */
+        label?: string
+      }
     }
     /** 是否启用输入状态提示（对方正在输入...），默认 true */
     enableTyping?: boolean
@@ -459,6 +466,8 @@ export interface MentionContact {
   avatar?: string
   /** 备注名（可选，优先于 name 展示） */
   remark?: string
+  /** 是否为 @所有人 特殊项；普通联系人不传 / Whether this is the special mention-all item; omit for regular contacts */
+  isAll?: boolean
 }
 
 /** 消息渲染器插槽名称映射 */

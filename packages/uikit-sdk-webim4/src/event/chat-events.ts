@@ -6,6 +6,7 @@ import {
   MESSAGE_TYPE,
   createLogger,
   formatConversationPreview,
+  isMentionAllValue,
   isStreamActive,
   normalizeUserId,
   toMessageRecord,
@@ -301,7 +302,7 @@ export function createChatHandlers(
           && normalizeUserId(sdkMsg.from || '') !== normalizeUserId(stores.client.currentUser)
         ) {
           const atList = sdkMsg.ext?.em_at_list
-          if (Array.isArray(atList) && atList.includes(stores.client.currentUser)) {
+          if (isMentionAllValue(atList) || (Array.isArray(atList) && atList.includes(stores.client.currentUser))) {
             stores.conversation.setAtMe(uiMsg.conversationId, true)
             stores.message.addAtMeMessage(uiMsg.conversationId, uiMsg.msgServerId || uiMsg.msgLocalId)
           }

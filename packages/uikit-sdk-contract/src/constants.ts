@@ -145,6 +145,9 @@ export const PRESENCE_STATUS = {
 export type PresenceStatusValue =
   (typeof PRESENCE_STATUS)[keyof typeof PRESENCE_STATUS]
 
+/** 群组 @所有人 的 em_at_list wire 值 / Wire value for mentioning all group members in em_at_list */
+export const MENTION_ALL = 'All' as const
+
 /** 消息 ext 扩展字段键常量（UIKit 自有 wire 约定，随消息透传收发双端） */
 export const MESSAGE_EXT_KEY = {
   /** 表情包（sticker/GIF）图片消息标记：值为 true 时按表情渲染，不启用图片三级预览 */

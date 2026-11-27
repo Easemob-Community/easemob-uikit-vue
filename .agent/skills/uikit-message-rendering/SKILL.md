@@ -102,8 +102,8 @@ isMultiBodySegment(segment: unknown) / isMultiBody(body: unknown) // 复合分�
 ### 4.1 文本消息（text-message.vue）
 
 - 内容：`props.message.body.content`。
-- **分片渲染顺序**：先按 `ext.em_at_list` 的 `@name` 拆分（`/@(\S+)/g`），每段再做 `linkify()`，
-  `LinkSegment` 类型来自 `utils/linkify.ts`；无 mention 时整体 linkify。
+- **分片渲染顺序**：`ext.em_at_list` 为成员 ID 数组或全员 `'All'` 字符串（兼容大小写）时，先按 `@name` 拆分（`/@(\S+)/g`），每段再做 `linkify()`，
+  `LinkSegment` 类型来自 `utils/linkify.ts`；无 mention 时整体 linkify。全员高亮点击传 `MENTION_ALL`，并跳过普通成员最近消息定位。
 - 链接点击：`onLinkClick` 拦截器（返回 `false` 阻止 / `string` 跳转指定地址 / 默认 `window.open(url, '_blank', 'noopener,noreferrer')`）。
 - @提及点击：配置回调 `onMentionClick` 优先，否则 `emit('mention-click', userId)`。
 - 翻译：`translation?.text` / `showTranslation !== false` / `translating` 三态；

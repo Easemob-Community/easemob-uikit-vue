@@ -247,10 +247,11 @@
 
 > 提及配置（@）
 
-| 属性          | 类型                 | 默认值 | 说明                               |
+| 属性          | 类型                                                                                                       | 默认值 | 说明                                                                                                         |
 | --- | --- | --- | --- |
-| contacts    | `MentionContact[]` | —   | 联系人列表（也可从外部通过 chat-container 灌入） |
-| onlyInGroup | `boolean`          | —   | 是否仅在群聊中启用，默认 true                |
+| contacts    | `MentionContact[]`                                                                                       | —   | 补充联系人列表；与群成员合并，同 ID 时外部项优先 / Extra contacts merged with group members; external items win on duplicate IDs |
+| onlyInGroup | `boolean`                                                                                                | —   | 是否仅在群聊中启用，默认 true                                                                                          |
+| all         | <a class="config-ref" href="#config-input-mention-all"><strong>@所有人配置 / Mention-all options</strong></a> | —   | @所有人配置 / Mention-all options                                                                               |
 
 #### config.input.emoji {#config-input-emoji}
 

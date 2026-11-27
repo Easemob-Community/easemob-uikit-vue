@@ -6,5 +6,6 @@ const messages: LocaleMessages = {
   'message.multiBody.tooMany': 'Up to 20 segments are supported',
   'message.multiBody.preparing': 'Reading video metadata. Please wait before sending.',
   'message.multiBody.unsupportedInlineImage': 'Only local image files can be pasted',
+  'mention.all': 'All',
 }
 export default messages

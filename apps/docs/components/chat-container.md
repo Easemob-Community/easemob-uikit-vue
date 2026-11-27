@@ -32,6 +32,42 @@ import { EmUIKitProvider } from '@easemob-community/uikit-im'
 
 > 聊天容器会跟随 `useConversation()` 中的当前会话自动切换：点击左侧会话列表（`conversation-select`）后，聊天页即开始加载对应会话的消息。
 
+## 群组 @提及与 @所有人
+
+群聊的 @选择器默认将“所有人”置顶。指定单个或多个成员时发送 `ext.em_at_list: string[]`；选择所有人时发送 `ext.em_at_list: 'All'`。接收端兼容 `All`、`ALL`、`all` 三种写法。
+
+```ts
+import type { ChatConfig } from '@easemob-community/uikit-im'
+
+const chatConfig: ChatConfig = {
+  input: {
+    mention: {
+      all: {
+        enabled: true, // 默认 true；false 时隐藏全员项
+        label: '所有人', // 可自定义展示与插入文案，默认跟随 locale
+      },
+      contacts: [
+        { userId: 'ops-bot', name: '运营助手' },
+      ],
+    },
+  },
+}
+```
+
+- **外部联系人**：`contacts` 与真实群成员合并，同 ID 时外部项优先，可用于补充机器人或业务联系人。
+- **全员优先**：文本中同时存在全员与普通 mention 时，`em_at_list` 使用 `'All'`，不生成混合数组。
+- **点击回调**：`textMessage.onMentionClick` 与 `at-me-click` 在全员消息中收到 `'All'`；默认不会尝试定位某个成员的消息。
+- **动态权限**：`all.enabled` 可放入响应式 config，按当前会话或成员角色动态关闭。
+
+插件或组件 ref 调用 `appendMention` 时，可用工厂创建特殊项；`MENTION_ALL` 可用于业务点击分支：
+
+```ts
+import { MENTION_ALL, createMentionAllContact } from '@easemob-community/uikit-im'
+
+appendMention(createMentionAllContact('所有人'))
+console.log(MENTION_ALL) // 'All'
+```
+
 ## 复合消息（图文混排）
 
 `multi_body` 把 2～20 个有序内容段作为一条消息发送。与 `combine` 的多条历史消息合并转发不同，复合消息只有一个消息 ID 和一套发送状态。

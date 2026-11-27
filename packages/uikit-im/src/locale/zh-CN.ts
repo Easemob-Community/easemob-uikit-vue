@@ -6,5 +6,6 @@ const messages: LocaleMessages = {
   'message.multiBody.tooMany': '最多支持 20 段内容',
   'message.multiBody.preparing': '正在读取视频信息，请稍后发送',
   'message.multiBody.unsupportedInlineImage': '仅支持粘贴本地图片文件',
+  'mention.all': '所有人',
 }
 export default messages

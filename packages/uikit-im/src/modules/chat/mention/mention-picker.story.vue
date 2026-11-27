@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { MentionContact } from '../types'
+import { createMentionAllContact } from '../../../utils/mention'
 import MentionPicker from './mention-picker.vue'
 
 const show = ref(false)
@@ -12,6 +13,7 @@ const anchorCustomRef = ref<HTMLElement>()
 const logs = ref<string[]>([])
 
 const contacts: MentionContact[] = [
+  createMentionAllContact('所有人'),
   { userId: 'u_alice', name: 'Alice', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Alice', remark: '产品经理' },
   { userId: 'u_bob', name: 'Bob', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Bob' },
   { userId: 'u_carol', name: 'Carol', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=Carol' },

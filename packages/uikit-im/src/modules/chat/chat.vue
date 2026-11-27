@@ -3,7 +3,7 @@ import { computed, nextTick, onErrorCaptured, onMounted, onUnmounted, provide, r
 import { useResizeObserver } from '@vueuse/core'
 import { EmAvatar as Avatar, CONVERSATION_TYPE, EmEmpty as Empty, FORWARD_MODE, GROUP_MEMBER_ROLE, HEADER_ALIGN, INJECTION_KEY, EmIcon as Icon, EmIconButton as IconButton, MESSAGE_TYPE, EmModal as Modal, NOTICE_EVENT_TYPE, createLogger, formatSdkError, insertChatNotice, useLocale, usePresence, useToast } from '@easemob-community/uikit-core'
 import type { UiConversation as Conversation, ConversationTypeValue, ForwardModeValue, LocationMessageBody, TextMessageBody, UiGroupMember, UiMessage } from '@easemob-community/uikit-core'
-import { normalizeUserId } from '@easemob-community/uikit-sdk-contract'
+import { MENTION_ALL, normalizeUserId } from '@easemob-community/uikit-sdk-contract'
 import { useChat } from '../../composables/use-chat'
 import { useUIKit } from '../../composables/use-uikit'
 import { useConversation } from '../../composables/use-conversation'
@@ -20,6 +20,7 @@ import UserCardModal from '../../components/user-card/user-card-modal.vue'
 import GroupCardModal from '../../components/group-card/group-card-modal.vue'
 import MessageList from './message-list/message-list.vue'
 import MessageInput from './message-input/index.vue'
+import { mergeMentionContacts } from './message-input/mention-contacts'
 import PinnedBar from './message-list/pinned-bar.vue'
 import GroupAnnouncementBanner from './group-announcement-banner.vue'
 import ChatInfoDrawer from './drawer/chat-info-drawer.vue'
@@ -619,11 +620,12 @@ const isMutedAll = computed(() => {
   return role !== GROUP_MEMBER_ROLE.OWNER && role !== GROUP_MEMBER_ROLE.ADMIN
 })
 
-/** 群聊 @提及成员列表：走用户属性展示链（备注 > 用户资料昵称 > 群成员昵称 > ID） */
+/** @提及列表：外部联系人优先，群成员走用户属性展示链（备注 > 用户资料昵称 > 群成员昵称 > ID） */
 const mentionContacts = computed<MentionContact[]>(() => {
+  const externalContacts = props.config?.input?.mention?.contacts ?? []
   if (!isGroupChat.value || !currentConversation.value)
-    return []
-  return stores.group
+    return externalContacts
+  const groupMembers = stores.group
     .getGroupMembers(currentConversation.value.id)
     .filter(m => m.userId !== currentUserId.value)
     .map((m) => {
@@ -637,6 +639,7 @@ const mentionContacts = computed<MentionContact[]>(() => {
         remark: contact?.remark,
       }
     })
+  return mergeMentionContacts(externalContacts, groupMembers)
 })
 
 /** 切换到群聊会话时，预拉群详情、成员列表与公告 */
@@ -1021,7 +1024,7 @@ function onSearchLocate(payload: { msgId: string, conversationId: string }) {
  * - 同时对外转发 at-me-click，保留外部处理（查看资料/跳单聊等）的能力
  */
 function onMentionClick(userId: string) {
-  if (props.config?.textMessage?.locateOnMentionClick !== false) {
+  if (userId !== MENTION_ALL && props.config?.textMessage?.locateOnMentionClick !== false) {
     locateLatestMessageByUser(userId)
   }
   emit('at-me-click', userId)
