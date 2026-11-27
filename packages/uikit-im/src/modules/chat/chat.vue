@@ -107,7 +107,13 @@ const {
 const { stores, domains, h5, client, capabilities } = useUIKit()
 const { sendChannelAck, saveInputDraft, loadInputDraft, clearDraft, clearChatHistory, deleteConversation, selectConversation } = useConversation()
 const { leaveGroup, destroyGroup, addGroupAdmin, removeGroupAdmin, removeGroupMembers, inviteUsersToGroup, fetchGroupMembers, fetchGroupInfo, fetchGroupAnnouncement } = useGroup()
-const { clearQuote, requestLocate } = useQuote()
+const { clearQuote, requestLocate, quotedMessage } = useQuote()
+
+// 引用消息时自动聚焦输入框，便于直接键入回复
+watch(quotedMessage, (msg) => {
+  if (msg)
+    nextTick(() => messageInputRef.value?.focus?.())
+})
 
 /**
  * 群已读回执配置：透传给 plugin 的发送方法。

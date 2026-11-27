@@ -1036,6 +1036,7 @@ defineExpose({
   getText,
   getDraftSnapshot,
   restoreDraftSnapshot,
+  focus,
   blur,
   appendMention,
 })
