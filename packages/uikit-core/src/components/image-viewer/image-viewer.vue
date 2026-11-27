@@ -348,7 +348,7 @@ function rotateRight() {
 
 /** 下载被环境拦截时的引导弹层状态 */
 const guideVisible = ref(false)
-const guideCtx = ref<{ url: string, filename: string }>({ url: '', filename: '' })
+const guideUrl = ref('')
 
 /** 下载当前图片（文件名从 URL 提取） */
 async function handleDownload() {
@@ -373,7 +373,7 @@ async function handleDownload() {
       onError: (err) => {
         if (isDownloadBlockedError(err)) {
           if (props.downloadBlocked === 'guide') {
-            guideCtx.value = { url, filename }
+            guideUrl.value = url
             guideVisible.value = true
           }
           else {
@@ -519,8 +519,7 @@ async function handleDownload() {
     </div>
     <DownloadGuideDialog
       v-model:show="guideVisible"
-      :url="guideCtx.url"
-      :filename="guideCtx.filename"
+      :url="guideUrl"
     />
   </Teleport>
 </template>

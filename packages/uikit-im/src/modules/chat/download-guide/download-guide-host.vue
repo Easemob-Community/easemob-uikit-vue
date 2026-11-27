@@ -12,7 +12,6 @@ import { closeDownloadGuide, downloadGuideState } from './download-guide-state'
   <EmDownloadGuideDialog
     :show="downloadGuideState.visible"
     :url="downloadGuideState.url"
-    :filename="downloadGuideState.filename"
     @update:show="(v: boolean) => { if (!v) closeDownloadGuide() }"
   />
 </template>
