@@ -858,11 +858,6 @@ async function onMultiSelectDelete(messages: UiMessage[]) {
 async function onLeaveGroup(groupId: string) {
   try {
     await leaveGroup(groupId)
-    const cvs = currentConversation.value
-    if (cvs) {
-      stores.conversation.deleteConversation(cvs.id)
-      stores.message.clearConversationMessages(cvs.id)
-    }
     showToast(t('chat.info.leaveGroupSuccess', '已退出群聊'), 'success')
   }
   catch (err) {
@@ -875,11 +870,6 @@ async function onLeaveGroup(groupId: string) {
 async function onDestroyGroup(groupId: string) {
   try {
     await destroyGroup(groupId)
-    const cvs = currentConversation.value
-    if (cvs) {
-      stores.conversation.deleteConversation(cvs.id)
-      stores.message.clearConversationMessages(cvs.id)
-    }
     showToast(t('chat.info.destroyGroupSuccess', '群聊已解散'), 'success')
   }
   catch (err) {

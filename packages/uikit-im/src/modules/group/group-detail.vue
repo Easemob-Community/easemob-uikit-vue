@@ -12,9 +12,9 @@ const props = withDefaults(defineProps<GroupDetailProps>(), {
 
 const emit = defineEmits<{
   (e: 'send-message', groupId: string): void
-  /** 退出群聊成功后触发（组件内部已删除对应会话与消息缓存） */
+  /** 退出群聊经 useGroup 成功处理后触发 */
   (e: 'leaved', groupId: string): void
-  /** 解散群聊成功后触发（组件内部已删除对应会话与消息缓存） */
+  /** 解散群聊经 useGroup 成功处理后触发 */
   (e: 'destroyed', groupId: string): void
 }>()
 
@@ -171,9 +171,6 @@ async function onConfirmAction() {
       await destroyGroup(props.groupId)
       showToast(t('chat.info.destroyGroupSuccess', '群聊已解散'), 'success')
     }
-    // 退出/解散后删除对应会话与消息缓存（参照 chat.vue onLeaveGroup/onDestroyGroup）
-    stores.conversation.deleteConversation(props.groupId)
-    stores.message.clearConversationMessages(props.groupId)
     if (action === 'leave')
       emit('leaved', props.groupId)
     else

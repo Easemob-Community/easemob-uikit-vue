@@ -111,14 +111,23 @@ export function useGroup() {
     await domains.group.joinGroup(groupId, message)
   }
 
-  /** 离开群组 */
-  async function leaveGroup(groupId: string) {
-    await domains.group.leaveGroup(groupId)
+  function clearGroupConversation(groupId: string) {
+    stores.conversation.deleteConversation(groupId)
+    stores.message.clearConversationMessages(groupId)
   }
 
-  /** 解散群组 */
+  /** 离开群组，成功后删除对应会话与本地消息缓存 */
+  async function leaveGroup(groupId: string) {
+    await domains.group.leaveGroup(groupId)
+    clearGroupConversation(groupId)
+  }
+
+  /** 解散群组；默认删除对应会话与本地消息缓存，尊重 deleteConversationOnGroupDestroyed 配置 */
   async function destroyGroup(groupId: string) {
     await domains.group.destroyGroup(groupId)
+    if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+      clearGroupConversation(groupId)
+    }
   }
 
   /** 转让群主 */
