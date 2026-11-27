@@ -2,9 +2,9 @@
 import { computed, inject, ref } from 'vue'
 import type { ComputedRef } from 'vue'
 import { useThemeStore } from '@easemob-community/uikit-core'
-import { INJECTION_KEY, MESSAGE_STATUS } from '@easemob-community/uikit-core'
+import { CORE_UIKIT_CONTEXT_KEY, INJECTION_KEY, MESSAGE_STATUS } from '@easemob-community/uikit-core'
 import { useLocale } from '@easemob-community/uikit-core'
-import { useToast } from '@easemob-community/uikit-core'
+import { useKeyBindings, useToast } from '@easemob-community/uikit-core'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import { detectEnvironment, downloadFile } from '@easemob-community/uikit-core'
 import type { UiMessage, VideoMessageBody } from '@easemob-community/uikit-core'
@@ -62,6 +62,19 @@ const displaySize = computed(() => {
 /** 是否正在预览 */
 const isPreviewing = ref(false)
 
+/** H5 可视高度上下文（对齐 EmImageViewer：键盘弹出/浏览器工具栏时预览层跟随可视区域） */
+const h5 = inject(CORE_UIKIT_CONTEXT_KEY, undefined)?.h5
+
+/** 预览层样式：H5 可视高度变量（无可视高度信息时回落 100dvh） */
+const viewerStyle = computed(() =>
+  (h5?.visibleHeight.value ?? 0) > 0
+    ? {
+      '--uikit-visible-height': `${h5!.visibleHeight.value}px`,
+      '--uikit-viewport-offset-top': `${h5!.viewportOffsetTop.value}px`,
+    }
+    : {},
+)
+
 function openPreview() {
   isPreviewing.value = true
 }
@@ -69,6 +82,9 @@ function openPreview() {
 function closePreview() {
   isPreviewing.value = false
 }
+
+/** ESC 关闭预览（仅预览中监听） */
+useKeyBindings({ Escape: closePreview }, { active: isPreviewing })
 
 /** 下载视频 */
 async function handleDownload(event: MouseEvent) {
@@ -137,28 +153,40 @@ async function handleDownload(event: MouseEvent) {
       </div>
     </div>
 
-    <!-- 全屏预览 -->
-    <div
-      v-if="isPreviewing && body.url"
-      class="video-message__preview"
-      @click="closePreview"
-    >
-      <video
-        :src="playbackUrl"
-        class="video-message__preview-video"
-        controls
-        autoplay
-        @click.stop
-      />
-      <!-- 下载按钮 -->
-      <button
-        class="video-message__download-btn"
-        :title="t('message.download.success', '下载')"
-        @click.stop="handleDownload"
+    <!-- 全屏预览（Teleport 到 body 避免被消息列表裁剪；关闭按钮/遮罩点击/ESC 均可退出） -->
+    <Teleport to="body">
+      <div
+        v-if="isPreviewing && body.url"
+        class="video-message__preview"
+        :style="viewerStyle"
+        @click="closePreview"
       >
-        <Icon name="arrow/down_tray" :size="20" />
-      </button>
-    </div>
+        <button
+          type="button"
+          class="video-message__close"
+          :aria-label="t('button.close', '关闭')"
+          :title="t('button.close', '关闭')"
+          @click.stop="closePreview"
+        >
+          <Icon name="xmark/bold" :size="24" />
+        </button>
+        <video
+          :src="playbackUrl"
+          class="video-message__preview-video"
+          controls
+          autoplay
+          @click.stop
+        />
+        <!-- 下载按钮 -->
+        <button
+          class="video-message__download-btn"
+          :title="t('message.download.success', '下载')"
+          @click.stop="handleDownload"
+        >
+          <Icon name="arrow/down_tray" :size="20" />
+        </button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -246,15 +274,48 @@ async function handleDownload(event: MouseEvent) {
   font-size: var(--uikit-font-size-11);
 }
 
-/* 全屏预览 */
+/* 全屏预览（高度跟随 H5 可视区域变量，无信息时回落 100dvh，对齐 EmImageViewer） */
 .video-message__preview {
   position: fixed;
-  inset: 0;
+  top: var(--uikit-viewport-offset-top, 0px);
+  right: 0;
+  left: 0;
+  height: var(--uikit-visible-height, 100dvh);
   z-index: 3000;
   background-color: rgba(0, 0, 0, 0.9);
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 关闭按钮（视觉对齐 EmImageViewer 的 __close） */
+.video-message__close {
+  position: absolute;
+  top: calc(16px + var(--uikit-safe-top, 0px));
+  right: 16px;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  border: none;
+  border-radius: var(--uikit-image-viewer-control-radius);
+  background-color: var(--uikit-image-viewer-control-bg);
+  color: var(--uikit-text-inverse);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--uikit-anim-duration) var(--uikit-anim-easing);
+}
+
+.video-message__close:focus-visible {
+  outline: 2px solid var(--uikit-text-inverse);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .video-message__close:hover {
+    background-color: var(--uikit-image-viewer-control-bg-hover);
+  }
 }
 
 .video-message__preview-video {
@@ -263,10 +324,10 @@ async function handleDownload(event: MouseEvent) {
   border-radius: 8px;
 }
 
-/* 预览层下载按钮 */
+/* 预览层下载按钮（safe-bottom 避开 iOS Home 指示条） */
 .video-message__download-btn {
   position: absolute;
-  bottom: 24px;
+  bottom: calc(24px + var(--uikit-safe-bottom, 0px));
   right: 24px;
   width: 44px;
   height: 44px;
