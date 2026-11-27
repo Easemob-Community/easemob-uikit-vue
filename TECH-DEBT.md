@@ -46,6 +46,15 @@
 
 ## P1 · 一致性 / 契约漂移
 
+### [x] D158. 新入群会话缺群头像/群名：入群事件不拉群详情，群资料也从不回写会话
+
+- **现象**：用户在线被拉入已设置群头像的群，会话列表仍显示默认"群"字头像；点开群聊天（触发 `fetchGroupInfo`）也不恢复，需刷新/重登（服务端会话同步带回头像）才正常。
+- **证据**：会话头像唯一来源是 SDK 会话快照 `conversationAvatar`（`uikit-sdk-websdk5/src/adapter/conversation-adapter.ts` `toUiConversation`），conversation store 不维护该字段；双 adapter 自己入群分支（websdk5 `onMembersJoined` / webim4 `handleSelfJoined`）只写 `{ groupId, groupName }`，不拉详情；`fetchGroupInfo` 只回写群 store；`onGroupInfoChanged` 只同步群名到会话。SDK（websdk2）侧佐证：消息驱动会话 upsert `buildGroupSessionDisplayFields` 不查群仓库（avatar 恒 undefined），事件入群 enrich 带 `onlyWhenNameMissing: true` 且常先于会话创建执行（`cache-manager.ts` / `group-manager.ts`）。
+- **修复（2026-11-27）**：uikit-im provider 新增群会话资料补全 watch——群会话缺头像/群名时先查群 store 直接回写，miss 时经 `domains.group.fetchGroupInfo`（in-flight 去重）拉详情后回写会话 name/avatar，并把群补进群 store（domain `updateGroup` 只 update 不 insert，不补插时会话重建后兜底失效）；失败允许随下次列表变化重试，登出清理，受 `enableGroup` 开关控制。**同轮多个缺失群经 `fetchGroupInfoList` 合并批量请求并按 50 分片**（对齐 SDK 会话同步群详情兜底口径），避免批量入群/首屏同步时逐个单拉形成请求风暴（服务端未下发入群事件、仅靠消息/会话同步带出会话的场景同样覆盖——补全挂在会话列表而非入群事件上）。补全逻辑抽为可测纯函数 `uikit-provider/group-profile-backfill.ts`（12 条单测）；双 adapter 群信息变更事件补 `conversation.avatar` 同步（websdk5 `onGroupInfoChanged` / webim4 `updateInfo`，各配测试）；`conversation-item.vue` 群头像回落链插入群 store 一层兜底。
+- **遗留（SDK 上游）**：websdk2 事件入群 enrich 的 `onlyWhenNameMissing` 会把头像一并跳过、消息驱动 upsert 不查群仓库，属 SDK 侧缺陷，需向 SDK 团队反馈；UIKit 侧已兜底，SDK 修复后可评估移除补全 watch。
+- **遗留（既有问题放大）**：双 adapter `domain/group-domain.ts` 的 `pendingGroupInfoRequests` 为模块级 Map，微前端多 adapter 实例场景下跨实例共享 in-flight Promise，后到实例复用前一实例的 Promise 而自己的 store 不被回写；本次补全 watch 新增了调用方放大了触发面，后续随微前端治理（D125）一并处理。
+- **关联 skill**：`uikit-sdk-adapter-architecture` / `uikit-contact-group-capabilities`
+
 ### [x] D154. 千级会话下 Presence 订阅/查询未分片，且失败后每次列表变化全量重试
 
 - **现象**：会话列表 `visibleUserIds` 实际取全部单聊会话（非“可见”），1000+ 条时一次性 `subscribePresence` / `getPresenceStatus` 直接 400 `illegal_argument`；订阅失败后失败 id 从已订阅集合移除，每次列表更新都把历史失败集合+新增会话一起重发，形成重试风暴；订阅失败后的 `fetchPresence` 兜底同样一次性超限。

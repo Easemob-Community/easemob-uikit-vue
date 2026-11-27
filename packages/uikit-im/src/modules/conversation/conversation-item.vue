@@ -62,7 +62,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, locale } = useLocale()
-const { features, theme } = useUIKit()
+const { features, theme, stores } = useUIKit()
 const { isMobile } = useViewport()
 
 const isSingleChat = computed(() => props.conversation.type === CONVERSATION_TYPE.SINGLECHAT)
@@ -106,8 +106,15 @@ const peerPresence = computed<PresenceDisplayStatus | undefined>(() => {
 const conversationName = computed(() =>
   contact.value?.remark || userInfo.value?.nickname || props.conversation.name || props.conversation.id,
 )
+// 群聊头像兜底：会话快照缺头像时回落群 store（新入群等场景会话资料可能滞后，
+// provider 的群会话资料补全回写前先行展示）
+const groupStoreAvatar = computed(() =>
+  props.conversation.type === CONVERSATION_TYPE.GROUPCHAT
+    ? stores.group.getGroupById(props.conversation.id)?.avatar
+    : undefined,
+)
 const conversationAvatar = computed(() =>
-  avatarUrl.value || props.conversation.avatar
+  avatarUrl.value || props.conversation.avatar || groupStoreAvatar.value
   || (props.conversation.type === CONVERSATION_TYPE.GROUPCHAT ? DEFAULT_GROUP_AVATAR : undefined),
 )
 

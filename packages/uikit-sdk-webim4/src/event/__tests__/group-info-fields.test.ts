@@ -29,4 +29,34 @@ describe('4.x 群资料变更事件字段同步', () => {
       inviteNeedConfirm: false,
     })
   })
+
+  it('updateInfo 携带头像时同步会话头像，未携带时不同步', () => {
+    ensureEventHandlerDeps()
+    const stores = {
+      client: { currentUser: 'owner' },
+      group: {
+        getGroupById: vi.fn(() => ({ groupId: 'g1', groupName: '旧群名', avatar: 'old-avatar.png' })),
+        updateGroup: vi.fn(),
+      },
+      conversation: { updateConversation: vi.fn() },
+    }
+    const handlers = createGroupHandlers(stores as never)
+
+    handlers.onGroupEvent?.({
+      operation: 'updateInfo',
+      id: 'g1',
+      detail: { avatar: 'new-avatar.png' },
+    } as never)
+
+    expect(stores.conversation.updateConversation).toHaveBeenCalledWith('g1', { avatar: 'new-avatar.png' })
+
+    stores.conversation.updateConversation.mockClear()
+    handlers.onGroupEvent?.({
+      operation: 'updateInfo',
+      id: 'g1',
+      detail: { description: '新描述' },
+    } as never)
+
+    expect(stores.conversation.updateConversation).not.toHaveBeenCalled()
+  })
 })

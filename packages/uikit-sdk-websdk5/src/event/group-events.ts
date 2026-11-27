@@ -182,6 +182,11 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
         // 否则需刷新（重新同步会话）才能看到新群名
         stores.conversation.updateConversation(payload.groupId, { name: newName })
       }
+      // 同步会话头像：载荷携带头像时回写 conversation.avatar（对齐上方群名同步），
+      // 否则会话列表/聊天头部需刷新才能看到新头像
+      const newAvatar: string | undefined = info.avatarUrl ?? info.avatar
+      if (newAvatar)
+        stores.conversation.updateConversation(payload.groupId, { avatar: newAvatar })
     },
     onOwnerChanged: (payload: GroupOwnerChangedEventPayload) => {
       groupLog.info('onOwnerChanged raw payload', payload)

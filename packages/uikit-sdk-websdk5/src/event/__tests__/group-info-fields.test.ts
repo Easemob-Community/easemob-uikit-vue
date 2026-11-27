@@ -81,4 +81,44 @@ describe('5.x 群资料变更事件字段同步', () => {
       maxUsers: 100,
     })
   })
+
+  it('群头像变更时同步会话头像', () => {
+    ensureEventHandlerDeps()
+    const stores = {
+      group: {
+        getGroupById: vi.fn(() => ({ groupId: 'g1', groupName: '旧群名', avatar: 'old-avatar.png' })),
+        updateGroup: vi.fn(),
+      },
+      conversation: { updateConversation: vi.fn() },
+    }
+    const handlers = createGroupHandlers(stores as never)
+
+    handlers.onGroupInfoChanged?.({
+      groupId: 'g1',
+      groupName: '旧群名',
+      avatar: 'new-avatar.png',
+    } as never)
+
+    expect(stores.conversation.updateConversation).toHaveBeenCalledWith('g1', { avatar: 'new-avatar.png' })
+  })
+
+  it('载荷未携带头像时不同步会话头像', () => {
+    ensureEventHandlerDeps()
+    const stores = {
+      group: {
+        getGroupById: vi.fn(() => ({ groupId: 'g1', groupName: '旧群名', avatar: 'old-avatar.png' })),
+        updateGroup: vi.fn(),
+      },
+      conversation: { updateConversation: vi.fn() },
+    }
+    const handlers = createGroupHandlers(stores as never)
+
+    handlers.onGroupInfoChanged?.({
+      groupId: 'g1',
+      groupName: '新群名',
+    } as never)
+
+    expect(stores.conversation.updateConversation).toHaveBeenCalledWith('g1', { name: '新群名' })
+    expect(stores.conversation.updateConversation).toHaveBeenCalledTimes(1)
+  })
 })

@@ -263,6 +263,10 @@ export function createGroupHandlers(stores: EventStores): Partial<EasemobChat.Ev
           // 同步会话名称：会话列表/聊天头部/详情抽屉均展示 conversation.name
           stores.conversation.updateConversation(groupId, { name: detail.name })
         }
+        // 同步会话头像：载荷携带头像时回写 conversation.avatar（对齐上方群名同步），
+        // 否则会话列表/聊天头部需刷新才能看到新头像
+        if (detail.avatar)
+          stores.conversation.updateConversation(groupId, { avatar: detail.avatar })
         break
       }
       case 'destroy': {

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { createLogger, createUserInfoSubscriptionErrorHandler, formatSdkError, useProviderSideEffects } from '@easemob-community/uikit-core'
+import { CONVERSATION_TYPE, createLogger, createUserInfoSubscriptionErrorHandler, formatSdkError, useProviderSideEffects } from '@easemob-community/uikit-core'
 import type { AnimationConfig, CoreUIKitInitConfig, Density, FontSizePreset, NoticeConfig, NotificationChannel, NotificationItem, NotificationTriggerMode, PrimaryColorInput, ThemePreset, UiContact } from '@easemob-community/uikit-core'
 import type { SdkAdapter } from '@easemob-community/uikit-sdk-contract'
 import { EmNotificationContainer, EmToast } from '../../components'
+import { backfillGroupConversationProfiles } from './group-profile-backfill'
+import DownloadGuideHost from '../../modules/chat/download-guide/download-guide-host.vue'
 import {
   type ContactFetchMode,
   type H5AdaptationConfig,
@@ -326,6 +328,12 @@ const {
 })
 
 /**
+ * 群会话资料补全的已请求集合（详见下方补全 watch）；
+ * 声明在登录 watch 之前，退出登录时随 stores 一起清理。
+ */
+const groupProfileBackfillRequested = new Set<string>()
+
+/**
  * 登录后根据开关拉取全局副作用数据：
  * - enableBlocklist: 拉黑名单
  * - enableContact:   拉好友列表
@@ -338,6 +346,7 @@ watch(
       ctx.stores.contact.clearContacts()
       ctx.stores.group.clearGroups()
       ctx.stores.presence.clearPresence()
+      groupProfileBackfillRequested.clear()
       return
     }
     const ds = dataSource.value
@@ -381,6 +390,36 @@ watch(
   },
   { immediate: false },
 )
+
+/**
+ * 群会话资料补全：新入群（事件入群 / 消息先建会话）时 SDK 会话快照缺群头像/群名，
+ * 且 SDK 后续不会自动补齐（详见 TECH-DEBT D158 与 group-profile-backfill.ts 头注释）。
+ * 签名式监听会话列表中群会话的 avatar/name 缺失状态，避免深度遍历与回写自激；
+ * 补全逻辑（群 store 直写 / 拉详情回写 / 同轮合并批量请求 / 群 store 补插 / 失败重试）
+ * 收敛在 backfillGroupConversationProfiles，可独立单测。
+ */
+watch(
+  () => ctx.stores.conversation.conversationList
+    .filter(c => c.type === CONVERSATION_TYPE.GROUPCHAT)
+    .map(c => `${c.id}:${c.avatar ? 1 : 0}:${!c.name || c.name === c.id ? 0 : 1}`)
+    .join('|'),
+  () => {
+    if (!features.value.enableGroup)
+      return
+    backfillGroupConversationProfiles(ctx.stores.conversation.conversationList, {
+      getConversation: id => ctx.stores.conversation.conversationList.find(c => c.id === id),
+      getGroupById: id => ctx.stores.group.getGroupById(id),
+      addGroup: group => ctx.stores.group.addGroup(group),
+      updateConversation: (id, patch) => ctx.stores.conversation.updateConversation(id, patch),
+      fetchGroupInfo: id => ctx.domains.group.fetchGroupInfo(id),
+      fetchGroupInfoList: ids => ctx.domains.group.fetchGroupInfoList(ids),
+      requested: groupProfileBackfillRequested,
+      onError: (groupIds, err) =>
+        logger.warn(`[UIKit] backfill group conversation profile failed (${groupIds.length} groups):`, formatSdkError(err)),
+    })
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -393,6 +432,7 @@ watch(
       @close="closeNotification"
       @click="handleNotificationClick"
     />
+    <DownloadGuideHost />
   </div>
 </template>
 
