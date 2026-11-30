@@ -26,6 +26,15 @@ const sdkVersionOptions: { value: DemoSdkVersion, label: string }[] = [
   { value: 'webim4', label: '4.x webim4' },
 ]
 
+const coreDependencyVersions: { name: string, version: string }[] = [
+  { name: 'easemob-websdk', version: __EASEMOB_SDK_VERSION__ },
+  { name: '@easemob-community/uikit-im', version: __EASEMOB_UIKIT_VERSION__ },
+  { name: '@easemob-community/uikit-core', version: __EASEMOB_UIKIT_CORE_VERSION__ },
+  { name: '@easemob-community/uikit-chatroom', version: __EASEMOB_UIKIT_CHATROOM_VERSION__ },
+  { name: '@easemob-community/uikit-sdk-websdk5', version: __EASEMOB_UIKIT_SDK_WEBSDK5_VERSION__ },
+  { name: '@easemob-community/uikit-sdk-webim4', version: __EASEMOB_UIKIT_SDK_WEBIM4_VERSION__ },
+]
+
 const { client, connected, isLoggedIn, currentUser, sdkClient, init, login } = useClient()
 // UIKit 层完整退出入口（区别于 useClient().logout 的 SDK 层断开）
 const { logout } = useUIKit()
@@ -77,6 +86,25 @@ async function handleLogout() {
 
 <template>
   <div class="demo-panel">
+    <div class="demo-settings__group">
+      <DemoSettingLabel
+        title="核心依赖版本"
+        tip="版本在 demo 构建时从实际安装包和 workspace 包的 package.json 读取"
+      />
+      <dl class="demo-version-list">
+        <div
+          v-for="dependency in coreDependencyVersions"
+          :key="dependency.name"
+          class="demo-version-list__item"
+        >
+          <dt class="demo-version-list__name">
+            <code>{{ dependency.name }}</code>
+          </dt>
+          <dd class="demo-version-list__version">v{{ dependency.version }}</dd>
+        </div>
+      </dl>
+    </div>
+
     <div class="demo-settings__group">
       <DemoSettingLabel
         title="SDK 版本（4.x adapter 验证）"
@@ -222,3 +250,43 @@ async function handleLogout() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.demo-version-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.demo-version-list__item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.demo-version-list__name {
+  min-width: 0;
+  margin: 0;
+  color: var(--uikit-text-secondary, #6b7280);
+  overflow-wrap: anywhere;
+}
+
+.demo-version-list__name code {
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: var(--uikit-bg-secondary, #f3f4f6);
+}
+
+.demo-version-list__version {
+  flex-shrink: 0;
+  margin: 0;
+  color: var(--uikit-text-primary, #111827);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+</style>

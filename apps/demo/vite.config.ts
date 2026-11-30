@@ -47,11 +47,18 @@ function getUIKitSdkWebsdk5Version(): string {
   return pkg.version ?? 'unknown'
 }
 
+function getUIKitSdkWebim4Version(): string {
+  const pkgPath = resolve(__dirname, '../../packages/uikit-sdk-webim4/package.json')
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf-8')) as { version?: string }
+  return pkg.version ?? 'unknown'
+}
+
 const sdkVersion = getSdkVersion()
 const uikitVersion = getUIKitVersion()
 const uikitCoreVersion = getUIKitCoreVersion()
 const uikitChatroomVersion = getUIKitChatroomVersion()
 const uikitSdkWebsdk5Version = getUIKitSdkWebsdk5Version()
+const uikitSdkWebim4Version = getUIKitSdkWebim4Version()
 
 export default defineConfig({
   define: {
@@ -61,6 +68,7 @@ export default defineConfig({
     __EASEMOB_UIKIT_CHATROOM_VERSION__: JSON.stringify(uikitChatroomVersion),
     // websdk5 适配器源码直连时，adapter client.ts 的版本日志宏需在此定义
     __EASEMOB_UIKIT_SDK_WEBSDK5_VERSION__: JSON.stringify(uikitSdkWebsdk5Version),
+    __EASEMOB_UIKIT_SDK_WEBIM4_VERSION__: JSON.stringify(uikitSdkWebim4Version),
   },
   plugins: [
     vue(),

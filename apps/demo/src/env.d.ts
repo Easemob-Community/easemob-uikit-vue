@@ -1,0 +1,6 @@
+declare const __EASEMOB_SDK_VERSION__: string
+declare const __EASEMOB_UIKIT_VERSION__: string
+declare const __EASEMOB_UIKIT_CORE_VERSION__: string
+declare const __EASEMOB_UIKIT_CHATROOM_VERSION__: string
+declare const __EASEMOB_UIKIT_SDK_WEBSDK5_VERSION__: string
+declare const __EASEMOB_UIKIT_SDK_WEBIM4_VERSION__: string
