@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { CONVERSATION_TYPE, EmEmojiPicker as EmojiPicker, MESSAGE_TYPE, EmIcon as Icon, EmModal as Modal, EmPopup as Popup, createLogger, formatSdkError, resolveSdkErrorMessage, useLocale, useToast, useViewport } from '@easemob-community/uikit-core'
+import { CONVERSATION_TYPE, EmEmojiPicker as EmojiPicker, MESSAGE_EXT_KEY, MESSAGE_TYPE, EmIcon as Icon, EmModal as Modal, EmPopup as Popup, createLogger, formatSdkError, resolveSdkErrorMessage, useLocale, useToast, useViewport } from '@easemob-community/uikit-core'
 import type { EmojiStickerItem, MultiBodySegmentInput, UiMessage } from '@easemob-community/uikit-core'
 import { useChat } from '../../../composables/use-chat'
 import { toMultiBodyPreview } from '../../../composables/multi-body.utils'
-import { resolveMentionAtList } from '../../../utils/mention'
+import { resolveMentionAtList, resolveMentionMetadata } from '../../../utils/mention'
 import { useQuote } from '../../../composables/use-quote'
 import { useUIKit } from '../../../composables/use-uikit'
 import { provideMessageInputPluginContext } from '../../../composables/use-chat-plugin'
@@ -225,7 +225,12 @@ function buildExtWithMentions(message = quotedMessage.value, mentionList?: Menti
   const atList = resolveMentionAtList(mentionList ?? [])
   if (atList === undefined)
     return ext
-  return { ...(ext || {}), em_at_list: atList }
+  const metadata = resolveMentionMetadata(mentionList ?? [])
+  return {
+    ...(ext || {}),
+    em_at_list: atList,
+    ...(metadata ? { [MESSAGE_EXT_KEY.MENTIONS]: metadata } : {}),
+  }
 }
 
 function clearQuoteForSend(context: SendContext) {

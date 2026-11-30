@@ -574,7 +574,7 @@ export function createChatHandlers(
         }
       }
 
-      // 更新@我状态（受全局 enableAtMe 开关控制）
+      // 更新@我状态（受全局 enableAtMe 开关控制）；当前会话已读，不再设置会话列表标记
       if (
         features?.enableAtMe !== false
         && sdkMsg.conversationType === CONVERSATION_TYPE.GROUPCHAT
@@ -582,7 +582,8 @@ export function createChatHandlers(
       ) {
         const atList = sdkMsg.ext?.em_at_list
         if (isMentionAllValue(atList) || (Array.isArray(atList) && atList.includes(stores.client.currentUser))) {
-          stores.conversation.setAtMe(sdkMsg.conversationId, true)
+          if (sdkMsg.conversationId !== currentCvsId)
+            stores.conversation.setAtMe(sdkMsg.conversationId, true)
           stores.message.addAtMeMessage(sdkMsg.conversationId, uiMsg.msgServerId || uiMsg.msgLocalId)
         }
       }

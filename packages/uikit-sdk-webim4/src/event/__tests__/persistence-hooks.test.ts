@@ -2,7 +2,7 @@
 // 4.x SDK（easemob-websdk@4.x）入口在模块加载时访问 `self`，node 环境需在 jsdom 下运行
 import type { EasemobChat } from 'easemob-websdk-4'
 import type { SdkMessage, SdkPersistenceHooks, UiConversation, UiMessage } from '@easemob-community/uikit-sdk-contract'
-import { MESSAGE_STATUS } from '@easemob-community/uikit-sdk-contract'
+import { CONVERSATION_TYPE, MESSAGE_STATUS } from '@easemob-community/uikit-sdk-contract'
 import { describe, expect, it, vi } from 'vitest'
 import type { Webim4Client } from '../../client'
 import { createChatHandlers } from '../chat-events'
@@ -83,6 +83,26 @@ type OnMessagePayload = Parameters<NonNullable<ChatHandlers['onMessage']>>[0]
 function makeChatHandlers(stores: EventStores, persistence?: SdkPersistenceHooks): ChatHandlers {
   return createChatHandlers(makeClient(), stores, undefined, persistence)
 }
+
+describe('onMessage 当前会话 @提及', () => {
+  it.each([
+    ['@所有人', 'All'],
+    ['@我', [SELF]],
+  ])('当前会话收到%s时仅保留消息定位记录，不设置会话列表标记', (_label, emAtList) => {
+    const stores = makeStores()
+    stores.conversation.currentConversationId = 'g1'
+    const handlers = makeChatHandlers(stores)
+
+    handlers.onMessage?.([make4xTextMsg({
+      chatType: CONVERSATION_TYPE.GROUPCHAT,
+      to: 'g1',
+      ext: { em_at_list: emAtList },
+    })] as unknown as OnMessagePayload)
+
+    expect(stores.conversation.setAtMe).not.toHaveBeenCalled()
+    expect(stores.message.addAtMeMessage).toHaveBeenCalledWith('g1', 'srv-1')
+  })
+})
 
 describe('chat-events 旁路持久化钩子（persistence）', () => {
   it('onMessage 收消息后 saveMessage 落库', async () => {

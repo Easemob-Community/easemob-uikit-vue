@@ -157,6 +157,17 @@ export interface ChatConfig {
      */
     avatarClickViewProfile?: boolean
   }
+  /** 用户名片配置 / User card configuration */
+  userCard?: {
+    /** 是否展示备注编辑区，默认 true / Whether to show the alias section. Default true. */
+    showAlias?: boolean
+    /** 是否展示删除联系人操作，默认 true；仍受 Provider enableContact 控制 / Whether to show the delete-contact action. Default true; still gated by Provider enableContact. */
+    showDeleteAction?: boolean
+    /** 是否展示拉黑/取消拉黑操作，默认 true；仍受 Provider enableBlocklist 控制 / Whether to show the block/unblock action. Default true; still gated by Provider enableBlocklist. */
+    showBlockAction?: boolean
+    /** 是否展示陌生人名片的加好友操作，默认 true；群聊成员名片同样生效，仍受 Provider enableContact 控制 / Whether to show the add-contact action for strangers, including group member cards. Default true; still gated by Provider enableContact. */
+    showAddContactAction?: boolean
+  }
   /** 消息列表配置 */
   messageList?: {
     /** 消息布局模式，默认 'conversation' */
@@ -234,7 +245,11 @@ export interface ChatConfig {
       /** 每页条数，默认 20 */
       pageSize?: number
     }
-    /** 切换会话时是否自动定位到首条@我的消息，默认 true */
+    /**
+     * 切换会话时是否自动定位到首条已加载的@我的消息，默认 true；未加载时不额外拉取漫游历史。
+     * Whether to locate the first loaded @me message when switching conversations. Default true;
+     * no roaming history is fetched when the message is not loaded.
+     */
     autoLocateAtMe?: boolean
     /** 消息发送状态展示配置 */
     messageStatus?: MessageStatusConfig
@@ -247,13 +262,15 @@ export interface ChatConfig {
       showAvatar?: boolean
     }
   }
-  /** 「有人@我」指示器配置（聊天区顶部的 @我 胶囊 + 悬停成员面板） */
+  /** 「有人@我」指示器配置（点击定位到首条已加载的@我消息） */
   atMeIndicator?: {
     /**
-     * 是否启用 @我 指示器，默认 true；受全局 features.enableAtMe 开关制约。
+     * 是否启用 @我 指示器，默认 false；受全局 features.enableAtMe 开关制约。
      * 启用后进会话不再自动定位到首条@我的消息（保留给胶囊点击定位），
      * 关闭时回落 messageList.autoLocateAtMe 的自动定位行为。
-     * Whether to show the @me indicator pill with a hover member panel. Default true.
+     * 仅查找已加载消息，未命中时不额外拉取漫游历史。
+     * Whether to show the @me indicator pill for locating the first loaded mention. Default false.
+     * Only loaded messages are used; no roaming history is fetched for locating.
      * When enabled, entering a conversation no longer auto-locates the first @me
      * message — locating happens on pill click instead.
      */
@@ -263,8 +280,6 @@ export interface ChatConfig {
      * Pill placement: 'floating' (default, top-right over the message area) or 'header'.
      */
     placement?: 'floating' | 'header'
-    /** 悬停面板内群成员预览最大条数，默认 10 */
-    maxMemberPreview?: number
   }
   /** 消息操作配置 */
   messageAction?: {
@@ -442,15 +457,8 @@ export interface ChatConfig {
     onLinkClick?: (url: string) => boolean | string | void
     /** 是否启用 @提及高亮识别，默认 true */
     enableMentionHighlight?: boolean
-    /** 提及点击回调（@） */
+    /** 提及点击回调，参数优先为真实用户 ID；无法唯一还原映射时回落展示名（@） */
     onMentionClick?: (userId: string) => void
-    /**
-     * 点击消息中的 @名字时，是否在消息列表内滚动定位到该用户最近一条消息（默认 true）。
-     * 仅当未配置 onMentionClick 时生效；定位同时仍会对外触发 at-me-click 事件。
-     * / Whether clicking an @mention scrolls to and highlights the mentioned user's latest message in the list (default true).
-     * Only applies when onMentionClick is not configured; the at-me-click event is still emitted alongside.
-     */
-    locateOnMentionClick?: boolean
   }
 }
 

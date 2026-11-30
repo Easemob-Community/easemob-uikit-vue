@@ -357,6 +357,7 @@ function createDemoSettings() {
 
   /* ===== 消息列表配置 ===== */
   const chatShowTime = ref<false | true | 'always' | 'hover'>(false)
+  const chatAtMeIndicatorEnabled = ref(false)
   const chatPinnedBarVisible = ref(true)
   const chatGroupAnnouncementBarVisible = ref(true)
   const chatMessageSearchEnabled = ref(true)
@@ -595,6 +596,7 @@ function createDemoSettings() {
     groupReadReceiptMaxSize,
     // 消息列表
     chatShowTime,
+    chatAtMeIndicatorEnabled,
     chatPinnedBarVisible,
     chatGroupAnnouncementBarVisible,
     chatMessageSearchEnabled,

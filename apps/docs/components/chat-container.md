@@ -34,7 +34,7 @@ import { EmUIKitProvider } from '@easemob-community/uikit-im'
 
 ## 群组 @提及与 @所有人
 
-群聊的 @选择器默认将“所有人”置顶。指定单个或多个成员时发送 `ext.em_at_list: string[]`；选择所有人时发送 `ext.em_at_list: 'All'`。接收端兼容 `All`、`ALL`、`all` 三种写法。
+群聊的 @选择器默认将“所有人”置顶。指定单个或多个成员时发送 `ext.em_at_list: string[]`，并附加 `ext.em_at_mentions: [{ userId, name }]` 保存真实用户 ID 与展示名的映射；选择所有人时只发送 `ext.em_at_list: 'All'`。接收端兼容 `All`、`ALL`、`all` 三种写法。
 
 ```ts
 import type { ChatConfig } from '@easemob-community/uikit-im'
@@ -56,7 +56,9 @@ const chatConfig: ChatConfig = {
 
 - **外部联系人**：`contacts` 与真实群成员合并，同 ID 时外部项优先，可用于补充机器人或业务联系人。
 - **全员优先**：文本中同时存在全员与普通 mention 时，`em_at_list` 使用 `'All'`，不生成混合数组。
-- **点击回调**：`textMessage.onMentionClick` 与 `at-me-click` 在全员消息中收到 `'All'`；默认不会尝试定位某个成员的消息。
+- **点击行为**：蓝色高亮用于标识 @提及；点击只触发 `textMessage.onMentionClick` 或 `at-me-click`，不内置“定位该用户最近发言”的跳转。查看资料、进入单聊等行为由业务回调决定；引用卡、置顶、搜索和 @我指示器的消息定位互不影响。
+- **回调参数**：新消息按 `em_at_mentions` 的完整展示名做最长匹配并返回真实用户 ID，支持含空格昵称和尾随标点，未匹配的 @ 保持普通文本；旧消息只有一个 `em_at_list` ID 时安全回落到该 ID。旧多人消息缺少映射，或同一展示名对应多个 ID 时，无法可靠还原身份，保留展示名作为兼容值，不会猜测用户 ID。
+- **全员回调**：`textMessage.onMentionClick` 与 `at-me-click` 在全员消息中收到 `'All'`。
 - **动态权限**：`all.enabled` 可放入响应式 config，按当前会话或成员角色动态关闭。
 
 插件或组件 ref 调用 `appendMention` 时，可用工厂创建特殊项；`MENTION_ALL` 可用于业务点击分支：
@@ -242,6 +244,29 @@ const chatConfig = {
 - 插槽提供时，PC Popup 与 H5 ActionSheet 双端均接管；H5 端默认 actions 列表自动隐藏
 
 > H5 长按弹出的 ActionSheet 面板默认把高频操作（引用/复制/转发/下载）收拢为顶部图标网格区，其余操作保持整行列表；面板带 drag handle，可在半屏（50dvh）与展开（78dvh）两档间拖拽或轻点切换，展开后列表区纵向滚动。高频集合可通过 `config.messageAction.gridActionTypes` 自定义（传 `[]` 关闭网格分区），PC 右键菜单不受网格分区影响。
+
+## 用户名片操作显隐
+
+通过 `config.userCard` 可单独控制内置用户名片中的备注、删除、拉黑与加好友入口，无需使用 `#user-card` 插槽重写弹窗。以下配置让好友名片只保留「发消息」，并隐藏群聊陌生人名片中的「加好友」：
+
+```ts
+const chatConfig: ChatConfig = {
+  userCard: {
+    showAlias: false,
+    showDeleteAction: false,
+    showBlockAction: false,
+    showAddContactAction: false,
+  },
+}
+```
+
+```vue
+<EmChatContainer :config="chatConfig" />
+```
+
+四项均默认 `true`，不改变既有 UI。`showBlockAction` 同时控制「拉黑」和「取消拉黑」；`showAddContactAction` 对所有陌生人名片生效，包括从群聊成员打开的名片。局部开关只控制入口显隐，仍受 Provider 全局 `enableContact` / `enableBlocklist` 约束，局部 `true` 不能重新开启全局已关闭的能力。
+
+内置「发消息」及进入对应单聊的逻辑保持不变。只有需要完全替换名片 UI 时，才需要使用下方的 `#user-card` 接管。
 
 ## 弹窗接管
 

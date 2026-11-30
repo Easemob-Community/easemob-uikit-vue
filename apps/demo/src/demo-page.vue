@@ -113,6 +113,7 @@ const {
   groupReadReceiptEnabled,
   groupReadReceiptMaxSize,
   chatShowTime,
+  chatAtMeIndicatorEnabled,
   chatPinnedBarVisible,
   chatGroupAnnouncementBarVisible,
   chatMessageSearchEnabled,
@@ -300,6 +301,7 @@ const chatContainerRef = ref<{ setText?: (text: string) => void }>()
 const chatConfig = computed(() => ({
   header: { showAvatar: true, align: 'left' as const },
   drawer: { mode: chatDrawerMode.value, closeOnClickOutside: chatDrawerCloseOnClickOutside.value },
+  atMeIndicator: { enabled: chatAtMeIndicatorEnabled.value },
   groupReadReceipt: {
     enabled: groupReadReceiptEnabled.value,
     maxGroupSize: groupReadReceiptMaxSize.value,

@@ -197,6 +197,25 @@ describe('onMessage mention all', () => {
     expect(stores.conversation.setAtMe).toHaveBeenCalledWith('g1', true)
     expect(stores.message.addAtMeMessage).toHaveBeenCalledWith('g1', 'srv-1')
   })
+
+  it.each([
+    ['@所有人', 'All'],
+    ['@我', [SELF]],
+  ])('当前会话收到%s时仅保留消息定位记录，不设置会话列表标记', (_label, emAtList) => {
+    const { stores } = makeStores()
+    stores.conversation.currentConversationId = 'g1'
+    const handlers = createChatHandlers(makeClient(), stores)
+
+    handlers.onMessage?.(makeMsg({
+      to: 'g1',
+      conversationId: 'g1',
+      conversationType: CONVERSATION_TYPE.GROUPCHAT,
+      ext: { em_at_list: emAtList },
+    }) as unknown as HandlerArg<'onMessage'>)
+
+    expect(stores.conversation.setAtMe).not.toHaveBeenCalled()
+    expect(stores.message.addAtMeMessage).toHaveBeenCalledWith('g1', 'srv-1')
+  })
 })
 
 describe('chat-events 旁路持久化（persistence）', () => {

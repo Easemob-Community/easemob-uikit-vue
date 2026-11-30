@@ -18,6 +18,12 @@ export interface UserCardModalProps {
   enableVideoAction?: boolean
   /** 联系人档是否展示备注（User Alias）编辑区，默认 true */
   showAlias?: boolean
+  /** 是否展示删除联系人操作，默认 true；仍受 Provider enableContact 控制 / Whether to show the delete-contact action. Default true; still gated by Provider enableContact. */
+  showDeleteAction?: boolean
+  /** 是否展示拉黑/取消拉黑操作，默认 true；仍受 Provider enableBlocklist 控制 / Whether to show the block/unblock action. Default true; still gated by Provider enableBlocklist. */
+  showBlockAction?: boolean
+  /** 是否展示陌生人名片的加好友操作，默认 true；仍受 Provider enableContact 控制 / Whether to show the add-contact action for strangers. Default true; still gated by Provider enableContact. */
+  showAddContactAction?: boolean
   /** 锚定触发元素：传入后名片相对该元素无遮罩弹出（仅桌面端，移动端回落为底部抽屉）；不传维持居中弹窗 */
   anchor?: HTMLElement
   /** 相对锚点的位置，默认 'right'（仅锚定模式生效，边界不足时自动翻转） */
@@ -38,6 +44,9 @@ const props = withDefaults(defineProps<UserCardModalProps>(), {
   enableAudioAction: false,
   enableVideoAction: false,
   showAlias: true,
+  showDeleteAction: true,
+  showBlockAction: true,
+  showAddContactAction: true,
   placement: 'right',
   align: 'start',
   offset: 8,
@@ -208,7 +217,7 @@ const cardActions = computed<UserCardAction[]>(() => {
         type: 'primary',
       })
     }
-    if (features.enableBlocklist) {
+    if (features.enableBlocklist && props.showBlockAction) {
       const blocked = isBlocked(props.userId)
       actions.push({
         key: blocked ? 'unblock' : 'block',
@@ -219,7 +228,7 @@ const cardActions = computed<UserCardAction[]>(() => {
         block: true,
       })
     }
-    if (features.enableContact) {
+    if (features.enableContact && props.showDeleteAction) {
       actions.push({
         key: 'delete',
         label: t('userCard.deleteContact', '删除联系人'),
@@ -228,7 +237,7 @@ const cardActions = computed<UserCardAction[]>(() => {
       })
     }
   }
-  else if (features.enableContact) {
+  else if (features.enableContact && props.showAddContactAction) {
     actions.push({
       key: 'add-contact',
       label: t('userCard.sendContactRequest', '加好友'),
@@ -237,7 +246,7 @@ const cardActions = computed<UserCardAction[]>(() => {
     })
   }
 
-  if (!isContact.value && features.enableBlocklist) {
+  if (!isContact.value && features.enableBlocklist && props.showBlockAction) {
     const blocked = isBlocked(props.userId)
     actions.push({
       key: blocked ? 'unblock' : 'block',

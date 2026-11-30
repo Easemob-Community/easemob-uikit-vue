@@ -152,6 +152,8 @@ export const MENTION_ALL = 'All' as const
 export const MESSAGE_EXT_KEY = {
   /** 表情包（sticker/GIF）图片消息标记：值为 true 时按表情渲染，不启用图片三级预览 */
   IS_STICKER: 'isSticker',
+  /** 普通 @提及的展示名与用户 ID 映射：值为 [{ userId, name }]，配合 em_at_list 使用 */
+  MENTIONS: 'em_at_mentions',
 } as const
 
 export type MessageExtKeyValue =

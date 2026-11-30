@@ -3,7 +3,7 @@ import { computed, nextTick, onErrorCaptured, onMounted, onUnmounted, provide, r
 import { useResizeObserver } from '@vueuse/core'
 import { EmAvatar as Avatar, CONVERSATION_TYPE, EmEmpty as Empty, FORWARD_MODE, GROUP_MEMBER_ROLE, HEADER_ALIGN, INJECTION_KEY, EmIcon as Icon, EmIconButton as IconButton, MESSAGE_TYPE, EmModal as Modal, NOTICE_EVENT_TYPE, createLogger, formatSdkError, insertChatNotice, useLocale, usePresence, useToast } from '@easemob-community/uikit-core'
 import type { UiConversation as Conversation, ConversationTypeValue, ForwardModeValue, LocationMessageBody, TextMessageBody, UiGroupMember, UiMessage } from '@easemob-community/uikit-core'
-import { MENTION_ALL, normalizeUserId } from '@easemob-community/uikit-sdk-contract'
+import { normalizeUserId } from '@easemob-community/uikit-sdk-contract'
 import { useChat } from '../../composables/use-chat'
 import { useUIKit } from '../../composables/use-uikit'
 import { useConversation } from '../../composables/use-conversation'
@@ -56,7 +56,7 @@ export interface ChatProps {
 export interface ChatEmits {
   /** 消息撤回失败时触发，参数为错误对象与目标消息 / Emitted when recalling a message fails, with the error and the target message */
   (e: 'recall-failed', error: any, message: UiMessage): void
-  /** 点击消息中的 @提及（@mention）时触发，参数为被提及的用户 ID / Emitted when an @mention in a message is clicked, with the mentioned user ID */
+  /** 点击消息中的 @提及时触发；优先传真实用户 ID，无法唯一还原映射时回落展示名 / Emitted on mention click; prefers the real user ID and falls back to the display name when the mapping is ambiguous */
   (e: 'at-me-click', userId: string): void
   /** 群管理操作（全员禁言、成员禁言/拉黑、入群申请处理等）时触发，参数为操作类型、群 ID，成员类操作附带 userId / Emitted when a group management action is performed, with the action type, group ID and optional user ID */
   (e: 'group-operation', payload: { type: string, groupId: string, userId?: string }): void
@@ -540,9 +540,8 @@ const isGroupChat = computed(() => conversationType.value === CONVERSATION_TYPE.
 
 /** 「有人@我」指示器配置 */
 const atMeIndicatorConfig = computed(() => props.config?.atMeIndicator)
-const atMeIndicatorEnabled = computed(() => atMeIndicatorConfig.value?.enabled !== false)
+const atMeIndicatorEnabled = computed(() => atMeIndicatorConfig.value?.enabled === true)
 const atMePlacement = computed(() => atMeIndicatorConfig.value?.placement ?? 'floating')
-const atMeMaxMemberPreview = computed(() => atMeIndicatorConfig.value?.maxMemberPreview ?? 10)
 /** 指示器可见：启用 + 群聊 + 存在未处理的@我消息 */
 const showAtMeIndicator = computed(() =>
   atMeIndicatorEnabled.value
@@ -704,37 +703,26 @@ watch(
 )
 
 /**
- * 尝试定位到首条@我的消息
- * - 消息已在列表中：直接定位并清除该会话的@我记录
- * - 消息不在已加载历史中：向前翻页加载历史直到找到（防御上限内），找不到时轻提示
+ * 尝试定位到首条已加载的@我消息；未加载时不额外拉取漫游历史，保留记录供后续重试
  */
-async function locateAtMeMessage(cvsId: string) {
+function locateAtMeMessage(cvsId: string) {
   const atMeMsgIds = stores.message.getAtMeMessages(cvsId)
   if (atMeMsgIds.length === 0)
     return
 
   const firstAtMeMsgId = atMeMsgIds[0]
-  const isLoaded = () => stores.message.getMessages(cvsId)
+  const isLoaded = stores.message.getMessages(cvsId)
     .some(m => m.msgServerId === firstAtMeMsgId || m.msgLocalId === firstAtMeMsgId)
-
-  // fetchHistoryMessages 基于当前会话游标向前翻页
-  const MAX_HISTORY_PAGES = 20
-  for (let page = 0; page < MAX_HISTORY_PAGES && !isLoaded(); page++) {
-    const { isLast } = await fetchHistoryMessages()
-    if (isLast)
-      break
+  if (!isLoaded) {
+    showToast(t('chat.atMeIndicator.notFound') ?? '未在已加载消息中找到 @我的消息', 'warning')
+    return
   }
 
-  if (isLoaded()) {
-    // 定位完成后清除记录避免重复定位，胶囊随之消失
-    nextTick(() => {
-      requestLocate(firstAtMeMsgId)
-      stores.message.clearAtMe(cvsId)
-    })
-  }
-  else {
-    showToast(t('chat.atMeIndicator.notFound') ?? '未找到 @我的消息', 'warning')
-  }
+  // 定位完成后清除记录避免重复定位，胶囊随之消失
+  nextTick(() => {
+    requestLocate(firstAtMeMsgId, 'start')
+    stores.message.clearAtMe(cvsId)
+  })
 }
 
 /**
@@ -800,11 +788,6 @@ function onAtMeLocate() {
   const cvsId = currentConversation.value?.id
   if (cvsId)
     locateAtMeMessage(cvsId)
-}
-
-/** @我指示器面板：点击成员打开名片弹窗 */
-function onAtMeMemberClick(member: UiGroupMember) {
-  toggleUserCardModal(member.userId)
 }
 
 /** 多选模式底部操作 */
@@ -1046,35 +1029,9 @@ function onSearchLocate(payload: { msgId: string, conversationId: string }) {
   setTimeout(stop, 3000)
 }
 
-/**
- * 点击消息中的 @名字：
- * - 若未关闭 locateOnMentionClick，在消息列表内定位该用户最近一条消息（复用引用定位高亮）
- * - 同时对外转发 at-me-click，保留外部处理（查看资料/跳单聊等）的能力
- */
+/** 点击消息中的 @名字仅对外转发，业务可自行决定查看资料、跳单聊等行为 */
 function onMentionClick(userId: string) {
-  if (userId !== MENTION_ALL && props.config?.textMessage?.locateOnMentionClick !== false) {
-    locateLatestMessageByUser(userId)
-  }
   emit('at-me-click', userId)
-}
-
-/** 在已加载消息中从最新往前定位该用户最近一条消息；未找到时提示 */
-function locateLatestMessageByUser(userId: string) {
-  const cvsId = currentConversation.value?.id
-  if (!cvsId || !userId)
-    return
-  const messages = stores.message.getMessages(cvsId)
-  const normalized = normalizeUserId(userId)
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const m = messages[i]
-    if (normalizeUserId(m.from) !== normalized)
-      continue
-    const target = m.msgServerId || m.msgLocalId
-    if (target)
-      requestLocate(target)
-    return
-  }
-  showToast(t('message.mention.locatorNotFound') ?? '未找到该用户的消息', 'warning')
 }
 
 /** 从用户名片进入单聊 */
@@ -1365,15 +1322,8 @@ async function doRemoveAdmin(member: UiGroupMember) {
                   <AtMeIndicator
                     v-if="atMePlacement === 'header' && showAtMeIndicator"
                     class="chat__at-me-indicator--header"
-                    :max-member-preview="atMeMaxMemberPreview"
                     @locate="onAtMeLocate"
-                    @member-click="onAtMeMemberClick"
-                    @view-all-members="openDrawer"
-                  >
-                    <template v-if="$slots['at-me-board']" #board="scope">
-                      <slot name="at-me-board" v-bind="scope" />
-                    </template>
-                  </AtMeIndicator>
+                  />
               </div>
               <IconButton
                 v-if="searchEnabled && showHeaderSearchEntry"
@@ -1411,15 +1361,8 @@ async function doRemoveAdmin(member: UiGroupMember) {
               v-if="atMePlacement === 'floating' && showAtMeIndicator"
               class="chat__at-me-indicator"
               :style="{ top: `${headerHeight + 8}px` }"
-              :max-member-preview="atMeMaxMemberPreview"
               @locate="onAtMeLocate"
-              @member-click="onAtMeMemberClick"
-              @view-all-members="openDrawer"
-            >
-              <template v-if="$slots['at-me-board']" #board="scope">
-                <slot name="at-me-board" v-bind="scope" />
-              </template>
-            </AtMeIndicator>
+            />
 
           <!-- 消息列表 -->
           <MessageList
@@ -1661,6 +1604,10 @@ async function doRemoveAdmin(member: UiGroupMember) {
           v-model:show="showUserCardModal"
           :user-id="userCardUserId"
           :anchor="userCardAnchor"
+          :show-alias="props.config?.userCard?.showAlias"
+          :show-delete-action="props.config?.userCard?.showDeleteAction"
+          :show-block-action="props.config?.userCard?.showBlockAction"
+          :show-add-contact-action="props.config?.userCard?.showAddContactAction"
           @send-message="onUserCardSendMessage"
         />
       </slot>

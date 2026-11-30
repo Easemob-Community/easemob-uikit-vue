@@ -52,6 +52,7 @@ const {
   groupReadReceiptEnabled,
   groupReadReceiptMaxSize,
   chatShowTime,
+  chatAtMeIndicatorEnabled,
   chatPinnedBarVisible,
   chatGroupAnnouncementBarVisible,
   chatMessageSearchEnabled,
@@ -297,6 +298,10 @@ const {
         tip="顶部横幅、时间戳、消息搜索、中性气泡与发送状态等聊天页配置"
       />
       <div style="display: flex; flex-direction: column; gap: 12px;">
+        <label class="demo-check">
+          <input v-model="chatAtMeIndicatorEnabled" type="checkbox" />
+          <span>显示 @我 卡片（默认关闭，点击定位到首条已加载的提及消息）</span>
+        </label>
         <label class="demo-check">
           <input v-model="chatPinnedBarVisible" type="checkbox" />
           <span>显示置顶消息横幅</span>

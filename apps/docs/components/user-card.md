@@ -56,6 +56,22 @@ function onClose() {
 
 打开弹窗时自动拉取在线状态与黑名单；`enableAudioAction` / `enableVideoAction` 仅展示语音 / 视频通话入口（SDK 无 RTC 能力），点击后抛 `audio-call` / `video-call` 事件，通话能力由消费方实现。
 
+备注与联系人操作支持独立显隐，以下配置让好友名片只保留「发消息」，同时隐藏陌生人名片的「加好友」：
+
+```vue
+<em-user-card-modal
+  v-model:show="show"
+  :user-id="userId"
+  :show-alias="false"
+  :show-delete-action="false"
+  :show-block-action="false"
+  :show-add-contact-action="false"
+  @send-message="onSendMessage"
+/>
+```
+
+这些开关默认均为 `true`，仅控制 UI 入口，不关闭 SDK 能力；删除与加好友仍受 Provider `enableContact` 控制，拉黑与取消拉黑仍受 `enableBlocklist` 控制。`showAlias=false` 只隐藏备注区，不会清空已有备注。
+
 H5 下点击遮罩或按 ESC 关闭时，组件会同时抛出 `update:show(false)` 和 `close`。`v-model:show` 会自动将 `show` 同步为 `false`，无需手动调用关闭方法；需要执行埋点、清理等操作时监听 `close`。
 
 <!-- @include: ../.vitepress/gen/user-card-modal.md -->

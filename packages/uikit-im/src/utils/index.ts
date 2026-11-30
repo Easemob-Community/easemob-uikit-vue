@@ -19,7 +19,7 @@ export {
 export type { DownloadEnvironment, DownloadOptions } from '@easemob-community/uikit-core'
 export { nextZIndex, resetZIndex } from '@easemob-community/uikit-core'
 export * from './resolve-last-message-text'
-export * from './mention'
+export { createMentionAllContact, filterActiveMentions, resolveMentionAtList } from './mention'
 
 export function isEmpty(val: unknown): boolean {
   return val === undefined || val === null || val === ''

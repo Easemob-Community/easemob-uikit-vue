@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MentionContact } from '../../modules/chat/types'
-import { createMentionAllContact, filterActiveMentions, resolveMentionAtList } from '../mention'
+import { createMentionAllContact, filterActiveMentions, resolveMentionAtList, resolveMentionMetadata } from '../mention'
 
 const alice: MentionContact = { userId: 'alice', name: 'Alice' }
 const bob: MentionContact = { userId: 'bob', name: 'Bob' }
@@ -28,6 +28,21 @@ describe('resolveMentionAtList', () => {
     const all = { ...createMentionAllContact('所有人') }
     expect(resolveMentionAtList([all])).toBe('All')
     expect(resolveMentionAtList([alice, all, bob])).toBe('All')
+  })
+})
+
+describe('resolveMentionMetadata', () => {
+  it('普通成员保留展示名与真实用户 ID 的映射', () => {
+    expect(resolveMentionMetadata([alice, bob])).toEqual([
+      { userId: 'alice', name: 'Alice' },
+      { userId: 'bob', name: 'Bob' },
+    ])
+  })
+
+  it('空列表和全员消息不生成普通成员映射', () => {
+    const all = createMentionAllContact('所有人')
+    expect(resolveMentionMetadata([])).toBeUndefined()
+    expect(resolveMentionMetadata([alice, all])).toBeUndefined()
   })
 })
 

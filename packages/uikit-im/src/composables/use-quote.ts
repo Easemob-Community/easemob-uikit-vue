@@ -34,7 +34,7 @@ const quotedMessage = ref<UiMessage | null>(null)
 const highlightedMessageId = ref<string>('')
 
 /** 模块级单例：定位请求 token —— 列表端 watch 该值进行滚动定位与未找到提示 */
-const locateRequest = ref<{ msgID: string, token: number } | null>(null)
+const locateRequest = ref<{ msgID: string, block: ScrollLogicalPosition, token: number } | null>(null)
 
 /** 生成引用预览文本（使用 [] 兜底标签，去掉 emoji/icon 前缀） */
 export function getQuotePreview(message: UiMessage): string {
@@ -110,11 +110,11 @@ export function useQuote() {
     quotedMessage.value = null
   }
 
-  /** 触发一次定位请求：携带递增 token 让列表端 watch 即使相同 msgID 也能触发 */
-  function requestLocate(msgID: string) {
+  /** 触发一次定位请求：携带递增 token 让列表端 watch 即使相同 msgID 也能触发；block 默认居中 */
+  function requestLocate(msgID: string, block: ScrollLogicalPosition = 'center') {
     if (!msgID)
       return
-    locateRequest.value = { msgID, token: Date.now() }
+    locateRequest.value = { msgID, block, token: Date.now() }
   }
 
   /** 设置闪烁的消息 ID；传空字符串则取消闪烁 */

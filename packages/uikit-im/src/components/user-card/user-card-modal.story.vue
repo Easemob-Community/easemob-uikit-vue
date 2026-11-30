@@ -9,7 +9,9 @@ const show = ref(false)
 const showWithData = ref(false)
 const showContactWithRemark = ref(false)
 const showContactNoRemark = ref(false)
+const showContactMessageOnly = ref(false)
 const showStranger = ref(false)
+const showStrangerNoAdd = ref(false)
 const showAnchored = ref(false)
 const anchorBtnRef = ref<HTMLElement>()
 const logs = ref<string[]>([])
@@ -119,6 +121,29 @@ function log(event: string, payload?: string) {
       </div>
     </Variant>
 
+    <Variant title="好友：仅保留发消息">
+      <div style="padding: 32px;">
+        <button
+          style="padding: 8px 16px; border-radius: 8px; background: var(--uikit-primary-color); color: #fff; border: none; cursor: pointer;"
+          @click="showContactMessageOnly = true"
+        >
+          打开名片（仅发消息）
+        </button>
+        <UIKitProvider :auto-init="false">
+          <UserCardModal
+            v-model:show="showContactMessageOnly"
+            user-id="u_bob"
+            :show-alias="false"
+            :show-block-action="false"
+            :show-delete-action="false"
+            @vue:mounted="injectContactWithRemark"
+            @send-message="(id: string) => log('send-message', id)"
+            @close="log('close')"
+          />
+        </UIKitProvider>
+      </div>
+    </Variant>
+
     <Variant title="档3：陌生人">
       <div style="padding: 32px;">
         <button
@@ -134,6 +159,27 @@ function log(event: string, payload?: string) {
             @vue:mounted="injectStranger"
             @contact-added="(id: string) => log('contact-added', id)"
             @block-changed="(id: string, blocked: boolean) => log('block-changed', `${id} ${blocked}`)"
+            @close="log('close')"
+          />
+        </UIKitProvider>
+      </div>
+    </Variant>
+
+    <Variant title="陌生人：隐藏加好友与拉黑">
+      <div style="padding: 32px;">
+        <button
+          style="padding: 8px 16px; border-radius: 8px; background: var(--uikit-primary-color); color: #fff; border: none; cursor: pointer;"
+          @click="showStrangerNoAdd = true"
+        >
+          打开名片（隐藏加好友）
+        </button>
+        <UIKitProvider :auto-init="false">
+          <UserCardModal
+            v-model:show="showStrangerNoAdd"
+            user-id="u_stranger"
+            :show-add-contact-action="false"
+            :show-block-action="false"
+            @vue:mounted="injectStranger"
             @close="log('close')"
           />
         </UIKitProvider>

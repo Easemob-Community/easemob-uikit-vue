@@ -48,7 +48,7 @@ export interface MessageListEmits {
   (e: 'edit', message: UiMessage): void
   /** 点击消息操作菜单中的"转发"时触发，参数为待转发的消息数组（当前为单条）/ Emitted when "Forward" in the message action menu is clicked, with the messages to forward (currently a single item) */
   (e: 'forward', messages: UiMessage[]): void
-  /** 点击消息中的 @提及时触发；优先传真实用户 ID，旧多人消息无法还原映射时回落展示名 / Emitted on mention click; prefers the real user ID and falls back to the display name for ambiguous legacy messages */
+  /** 点击消息中的 @提及时触发；优先传真实用户 ID，无法唯一还原映射时回落展示名 / Emitted on mention click; prefers the real user ID and falls back to the display name when the mapping is ambiguous */
   (e: 'mention-click', userId: string): void
   /** 点击位置（location）消息时触发，参数为位置消息体与对应消息 / Emitted when a location message is clicked, with the location body and the message */
   (e: 'location-click', body: LocationMessageBody, message: UiMessage): void
@@ -983,14 +983,31 @@ onUnmounted(() => {
   }
 })
 
+async function scrollToRenderedMessage(targetMsgID: string, useVirtual: boolean, block: ScrollLogicalPosition) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await nextTick()
+    if (useVirtual) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }
+    const root = useVirtual
+      ? (virtualListRef.value as unknown as { listRef?: HTMLElement } | undefined)?.listRef
+      : listRef.value
+    const el = root?.querySelector<HTMLElement>(`[data-msg-id="${targetMsgID}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block })
+      return
+    }
+  }
+}
+
 /** 定位并闪烁原消息；优先匹配 msgServerId，其次 msgLocalId；未找到返回 false */
-function locateAndFlash(targetMsgID: string): boolean {
+function locateAndFlash(targetMsgID: string, block: ScrollLogicalPosition = 'center'): boolean {
   if (!targetMsgID)
     return false
   const targetIndex = messages.value.findIndex(m => m.msgServerId === targetMsgID || m.msgLocalId === targetMsgID)
   if (targetIndex === -1)
     return false
-  // 虚拟列表：先通过索引滚动使原消息被渲染，再在下一帧查找 DOM 进行平滑居中
+  // 虚拟列表：先通过索引滚动使原消息被渲染，再在下一帧查找 DOM 平滑滚动到指定位置
   const useVirtual = enableVirtual.value
   if (useVirtual) {
     // 虚拟列表中消息项位于 messagesWithDividers，需定位到包含该消息的项索引
@@ -1003,39 +1020,29 @@ function locateAndFlash(targetMsgID: string): boolean {
     if (itemIndex !== -1)
       virtualListRef.value?.scrollToIndex(itemIndex)
   }
+  void scrollToRenderedMessage(targetMsgID, useVirtual, block)
+  if (highlightTimer) {
+    clearTimeout(highlightTimer)
+    highlightTimer = null
+  }
+  // 先清空再在下一帧重设：重复定位同一消息时强制移除/重加高亮类，让 CSS 动画重新触发
+  setHighlight('')
   nextTick(() => {
-    const root = useVirtual
-      ? (virtualListRef.value as unknown as { listRef?: HTMLElement } | undefined)?.listRef
-      : listRef.value
-    if (root) {
-      const el = root.querySelector<HTMLElement>(`[data-msg-id="${targetMsgID}"]`)
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      }
-    }
-    if (highlightTimer) {
-      clearTimeout(highlightTimer)
+    setHighlight(targetMsgID)
+    // 与 message-bubble-wrapper 的高亮动画总时长（2.8s）对齐，动画结束后清除高亮态
+    highlightTimer = setTimeout(() => {
+      setHighlight('')
       highlightTimer = null
-    }
-    // 先清空再在下一帧重设：重复定位同一消息时强制移除/重加高亮类，让 CSS 动画重新触发
-    setHighlight('')
-    nextTick(() => {
-      setHighlight(targetMsgID)
-      // 与 message-bubble-wrapper 的高亮动画总时长（2.8s）对齐，动画结束后清除高亮态
-      highlightTimer = setTimeout(() => {
-        setHighlight('')
-        highlightTimer = null
-      }, 3000)
-    })
+    }, 3000)
   })
   return true
 }
 
-/** watch 引用点击发起的定位请求 */
+/** watch 消息定位请求 */
 watch(locateRequest, (req) => {
   if (!req)
     return
-  const ok = locateAndFlash(req.msgID)
+  const ok = locateAndFlash(req.msgID, req.block)
   if (!ok) {
     showToast(t('message.quote.notFound') ?? '原消息已删除或未加载', 'warning')
   }

@@ -6,7 +6,7 @@ import { INJECTION_KEY, STREAM_CUSTOM_TYPE, STREAM_MESSAGE_STATUS } from '@easem
 import { useLocale } from '@easemob-community/uikit-core'
 import { linkify } from '@easemob-community/uikit-core'
 import type { LinkSegment } from '@easemob-community/uikit-core'
-import { MENTION_ALL, isMentionAllValue, isStreamActive } from '@easemob-community/uikit-sdk-contract'
+import { MENTION_ALL, MESSAGE_EXT_KEY, isMentionAllValue, isStreamActive } from '@easemob-community/uikit-sdk-contract'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import type { TextMessageType } from '../../../store/message'
 import type { BubbleShape, ChatConfig } from '../types'
@@ -71,6 +71,70 @@ const mentionList = computed(() => {
   return []
 })
 
+const hasMentionMetadata = computed(() => {
+  const ext = (props.message as unknown as { ext?: Record<string, any> }).ext
+  return Array.isArray(ext?.[MESSAGE_EXT_KEY.MENTIONS])
+})
+
+/** 新消息携带的展示名与用户 ID 映射；旧消息走安全降级 */
+const mentionMetadata = computed(() => {
+  const ext = (props.message as unknown as { ext?: Record<string, any> }).ext
+  const metadata = ext?.[MESSAGE_EXT_KEY.MENTIONS]
+  if (!Array.isArray(metadata))
+    return [] as Array<{ userId: string, name: string }>
+  return metadata.filter((item): item is { userId: string, name: string } =>
+    typeof item?.userId === 'string'
+    && typeof item?.name === 'string'
+    && mentionList.value.includes(item.userId),
+  )
+})
+
+const mentionNames = computed(() =>
+  [...new Set(mentionMetadata.value.map(item => item.name))]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length),
+)
+
+function resolveMentionUserId(name: string): string {
+  const matches = mentionMetadata.value.filter(item => item.name === name)
+  if (matches.length === 1)
+    return matches[0]!.userId
+  if (!hasMentionMetadata.value && matches.length === 0 && mentionList.value.length === 1)
+    return mentionList.value[0]!
+  return name
+}
+
+const MENTION_NAME_CHAR = /[\w@\u4E00-\u9FA5]/
+
+/** 新消息只匹配 metadata 中的完整展示名；旧消息保留既有 @非空白文本识别 */
+function findNextMention(text: string, names: string[] | null, fromIndex: number) {
+  if (names === null) {
+    const match = /@(\S+)/.exec(text.slice(fromIndex))
+    if (!match)
+      return null
+    return { index: fromIndex + match.index, name: match[1]!, full: match[0] }
+  }
+
+  let index = text.indexOf('@', fromIndex)
+  while (index !== -1) {
+    if (index > 0 && text[index - 1] === '@') {
+      index = text.indexOf('@', index + 1)
+      continue
+    }
+    const name = names.find((candidate) => {
+      const full = `@${candidate}`
+      if (!text.startsWith(full, index))
+        return false
+      const after = text[index + full.length]
+      return after === undefined || !MENTION_NAME_CHAR.test(after)
+    })
+    if (name)
+      return { index, name, full: `@${name}` }
+    index = text.indexOf('@', index + 1)
+  }
+  return null
+}
+
 /** 将消息文本按 @mention 和 linkify 分片 */
 const msgSegments = computed(() => {
   const text = props.message.body.content || ''
@@ -89,13 +153,13 @@ const msgSegments = computed(() => {
   const result: Array<LinkSegment | { type: 'mention', value: string, userId: string }> = []
 
   let lastIndex = 0
-  const atRegex = /@(\S+)/g
-  let match = atRegex.exec(text)
+  const names = hasMentionMetadata.value ? mentionNames.value : null
+  let match = findNextMention(text, names, 0)
 
   while (match !== null) {
     const index = match.index
-    const name = match[1]
-    const full = match[0]
+    const name = match.name
+    const full = match.full
 
     if (index > lastIndex) {
       const beforeText = text.substring(lastIndex, index)
@@ -107,9 +171,9 @@ const msgSegments = computed(() => {
       }
     }
 
-    result.push({ type: 'mention', value: full, userId: isMentionAllMessage.value ? MENTION_ALL : name })
+    result.push({ type: 'mention', value: full, userId: isMentionAllMessage.value ? MENTION_ALL : resolveMentionUserId(name) })
     lastIndex = index + full.length
-    match = atRegex.exec(text)
+    match = findNextMention(text, names, lastIndex)
   }
 
   if (lastIndex < text.length) {
@@ -471,7 +535,7 @@ function onMentionClick(userId: string, event: MouseEvent) {
   }
 }
 
-/* @提及高亮：仅用颜色区分（可点击定位），不加下划线/悬停淡出等超链视觉 */
+/* @提及高亮：仅用颜色区分（点击触发回调），不加下划线/悬停淡出等超链视觉 */
 .text-message__mention {
   color: var(--uikit-primary-color);
   font-weight: var(--uikit-font-weight-medium);

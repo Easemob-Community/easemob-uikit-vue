@@ -16,7 +16,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function makeMessage(content: string, emAtList: unknown): TextMessageType {
+function makeMessage(
+  content: string,
+  emAtList: unknown,
+  emAtMentions?: Array<{ userId: string, name: string }>,
+): TextMessageType {
   return {
     msgServerId: 'server-1',
     msgLocalId: 'local-1',
@@ -27,7 +31,10 @@ function makeMessage(content: string, emAtList: unknown): TextMessageType {
     conversationType: 'groupChat',
     type: 'text',
     sendStatus: 'sent',
-    ext: { em_at_list: emAtList },
+    ext: {
+      em_at_list: emAtList,
+      ...(emAtMentions ? { em_at_mentions: emAtMentions } : {}),
+    },
     timestamp: 1,
     body: { content },
     isSelf: false,
@@ -59,7 +66,7 @@ describe('text message mentions', () => {
     expect(mentionClick).toHaveBeenCalledWith('All')
   })
 
-  it('普通成员数组保留既有高亮和点击参数', async () => {
+  it('旧单成员消息点击时回落到 em_at_list 中的真实用户 ID', async () => {
     const { mentionClick } = mountText(makeMessage('@Alice 请查收', ['alice']))
     await nextTick()
 
@@ -67,7 +74,104 @@ describe('text message mentions', () => {
     expect(mention?.textContent).toBe('@Alice')
     mention!.click()
 
+    expect(mentionClick).toHaveBeenCalledWith('alice')
+  })
+
+  it('新消息按展示名映射真实用户 ID，不依赖正文和列表顺序一致', async () => {
+    const mentions = [
+      { userId: 'alice', name: 'Alice' },
+      { userId: 'bob', name: 'Bob' },
+    ]
+    const { mentionClick } = mountText(makeMessage('@Bob 和 @Alice 请查收', ['alice', 'bob'], mentions))
+    await nextTick()
+
+    const elements = host!.querySelectorAll<HTMLElement>('.text-message__mention')
+    expect(Array.from(elements, el => el.textContent)).toEqual(['@Bob', '@Alice'])
+    elements[0]!.click()
+    elements[1]!.click()
+
+    expect(mentionClick).toHaveBeenNthCalledWith(1, 'bob')
+    expect(mentionClick).toHaveBeenNthCalledWith(2, 'alice')
+  })
+
+  it('新消息中未匹配的 @ 保持普通文本，也不借用唯一成员 ID', async () => {
+    const mentions = [{ userId: 'alice', name: 'Alice' }]
+    const { mentionClick } = mountText(makeMessage('@Alice 联系 @Bob', ['alice'], mentions))
+    await nextTick()
+
+    const elements = host!.querySelectorAll<HTMLElement>('.text-message__mention')
+    expect(Array.from(elements, el => el.textContent)).toEqual(['@Alice'])
+    expect(host!.textContent).toContain('@Bob')
+    elements[0]!.click()
+    expect(mentionClick).toHaveBeenCalledWith('alice')
+  })
+
+  it('新消息支持含空格昵称和尾随标点', async () => {
+    const mentions = [
+      { userId: 'alice', name: 'Alice Smith' },
+      { userId: 'bob', name: 'Bob' },
+    ]
+    const { mentionClick } = mountText(makeMessage('@Alice Smith, 和 @Bob', ['alice', 'bob'], mentions))
+    await nextTick()
+
+    const elements = host!.querySelectorAll<HTMLElement>('.text-message__mention')
+    expect(Array.from(elements, el => el.textContent)).toEqual(['@Alice Smith', '@Bob'])
+    elements[0]!.click()
+    elements[1]!.click()
+    expect(mentionClick).toHaveBeenNthCalledWith(1, 'alice')
+    expect(mentionClick).toHaveBeenNthCalledWith(2, 'bob')
+  })
+
+  it('展示名互为前缀时按最长名称匹配', async () => {
+    const mentions = [
+      { userId: 'alice', name: 'Alice' },
+      { userId: 'alice-2', name: 'Alice Smith' },
+    ]
+    const { mentionClick } = mountText(makeMessage('@Alice Smith 请查收', ['alice', 'alice-2'], mentions))
+    await nextTick()
+
+    const mention = host!.querySelector<HTMLElement>('.text-message__mention')
+    expect(mention?.textContent).toBe('@Alice Smith')
+    mention!.click()
+    expect(mentionClick).toHaveBeenCalledWith('alice-2')
+  })
+
+  it('重复提及同一展示名时每次都回调同一个真实用户 ID', async () => {
+    const mentions = [{ userId: 'alice', name: 'Alice' }]
+    const { mentionClick } = mountText(makeMessage('@Alice 再 @Alice', ['alice'], mentions))
+    await nextTick()
+
+    const elements = host!.querySelectorAll<HTMLElement>('.text-message__mention')
+    elements.forEach(el => el.click())
+
+    expect(mentionClick).toHaveBeenCalledTimes(2)
+    expect(mentionClick).toHaveBeenNthCalledWith(1, 'alice')
+    expect(mentionClick).toHaveBeenNthCalledWith(2, 'alice')
+  })
+
+  it('相同展示名对应不同用户 ID 时不猜测身份', async () => {
+    const mentions = [
+      { userId: 'alice', name: 'Alice' },
+      { userId: 'alice-2', name: 'Alice' },
+    ]
+    const { mentionClick } = mountText(makeMessage('@Alice 请查收', ['alice', 'alice-2'], mentions))
+    await nextTick()
+
+    host!.querySelector<HTMLElement>('.text-message__mention')!.click()
+
     expect(mentionClick).toHaveBeenCalledWith('Alice')
+  })
+
+  it('旧多成员消息缺少身份映射时保留展示名回调，不猜测用户 ID', async () => {
+    const { mentionClick } = mountText(makeMessage('@Bob 和 @Alice 请查收', ['alice', 'bob']))
+    await nextTick()
+
+    const elements = host!.querySelectorAll<HTMLElement>('.text-message__mention')
+    elements[0]!.click()
+    elements[1]!.click()
+
+    expect(mentionClick).toHaveBeenNthCalledWith(1, 'Bob')
+    expect(mentionClick).toHaveBeenNthCalledWith(2, 'Alice')
   })
 
   it('mention 消息中的链接仍按链接分片渲染', async () => {

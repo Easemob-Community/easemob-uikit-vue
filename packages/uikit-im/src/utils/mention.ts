@@ -21,6 +21,13 @@ export function resolveMentionAtList(mentions: readonly MentionContact[]): strin
   return mentions.map(m => m.userId)
 }
 
+/** 生成普通成员展示名与用户 ID 的映射；全员或空列表不生成 */
+export function resolveMentionMetadata(mentions: readonly MentionContact[]): Array<Pick<MentionContact, 'userId' | 'name'>> | undefined {
+  if (mentions.length === 0 || mentions.some(m => m.isAll))
+    return undefined
+  return mentions.map(({ userId, name }) => ({ userId, name }))
+}
+
 /** @名字组成部分：字母/数字/下划线/中文/@ */
 const NAME_CHAR = /[\w@\u4E00-\u9FA5]/
 
