@@ -247,6 +247,25 @@ export interface ChatConfig {
       showAvatar?: boolean
     }
   }
+  /** 「有人@我」指示器配置（聊天区顶部的 @我 胶囊 + 悬停成员面板） */
+  atMeIndicator?: {
+    /**
+     * 是否启用 @我 指示器，默认 true；受全局 features.enableAtMe 开关制约。
+     * 启用后进会话不再自动定位到首条@我的消息（保留给胶囊点击定位），
+     * 关闭时回落 messageList.autoLocateAtMe 的自动定位行为。
+     * Whether to show the @me indicator pill with a hover member panel. Default true.
+     * When enabled, entering a conversation no longer auto-locates the first @me
+     * message — locating happens on pill click instead.
+     */
+    enabled?: boolean
+    /**
+     * 胶囊落点：'floating'（默认，悬浮在消息列表区域右上角）/ 'header'（放在 header 标题行尾）。
+     * Pill placement: 'floating' (default, top-right over the message area) or 'header'.
+     */
+    placement?: 'floating' | 'header'
+    /** 悬停面板内群成员预览最大条数，默认 10 */
+    maxMemberPreview?: number
+  }
   /** 消息操作配置 */
   messageAction?: {
     /** 启用引用，默认 true */

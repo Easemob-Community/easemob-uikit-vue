@@ -22,6 +22,7 @@ import MessageList from './message-list/message-list.vue'
 import MessageInput from './message-input/index.vue'
 import { mergeMentionContacts } from './message-input/mention-contacts'
 import PinnedBar from './message-list/pinned-bar.vue'
+import AtMeIndicator from './at-me-indicator/at-me-indicator.vue'
 import GroupAnnouncementBanner from './group-announcement-banner.vue'
 import ChatInfoDrawer from './drawer/chat-info-drawer.vue'
 import ForwardModal from './forward-modal/forward-modal.vue'
@@ -537,6 +538,19 @@ const conversationType = computed(() => currentConversation.value?.type)
 /** 是否是群聊 */
 const isGroupChat = computed(() => conversationType.value === CONVERSATION_TYPE.GROUPCHAT)
 
+/** 「有人@我」指示器配置 */
+const atMeIndicatorConfig = computed(() => props.config?.atMeIndicator)
+const atMeIndicatorEnabled = computed(() => atMeIndicatorConfig.value?.enabled !== false)
+const atMePlacement = computed(() => atMeIndicatorConfig.value?.placement ?? 'floating')
+const atMeMaxMemberPreview = computed(() => atMeIndicatorConfig.value?.maxMemberPreview ?? 10)
+/** 指示器可见：启用 + 群聊 + 存在未处理的@我消息 */
+const showAtMeIndicator = computed(() =>
+  atMeIndicatorEnabled.value
+  && isGroupChat.value
+  && !!currentConversation.value
+  && stores.message.getAtMeMessages(currentConversation.value.id).length > 0,
+)
+
 /** 当前单聊会话对方是否正在输入 */
 const isPeerTyping = computed(() => {
   if (!currentConversation.value || isGroupChat.value)
@@ -691,29 +705,35 @@ watch(
 
 /**
  * 尝试定位到首条@我的消息
- * - 如果消息已存在于列表中，直接定位并清除该会话的@我记录
- * - 如果消息不在列表中（可能在更旧的历史中），给出提示
+ * - 消息已在列表中：直接定位并清除该会话的@我记录
+ * - 消息不在已加载历史中：向前翻页加载历史直到找到（防御上限内），找不到时轻提示
  */
-function locateAtMeMessage(cvsId: string) {
+async function locateAtMeMessage(cvsId: string) {
   const atMeMsgIds = stores.message.getAtMeMessages(cvsId)
   if (atMeMsgIds.length === 0)
     return
 
   const firstAtMeMsgId = atMeMsgIds[0]
-  const existingMsgs = stores.message.getMessages(cvsId)
-  const found = existingMsgs.some(m => m.msgServerId === firstAtMeMsgId || m.msgLocalId === firstAtMeMsgId)
+  const isLoaded = () => stores.message.getMessages(cvsId)
+    .some(m => m.msgServerId === firstAtMeMsgId || m.msgLocalId === firstAtMeMsgId)
 
-  if (found) {
-    // 消息已加载，直接定位，定位完成后清除记录避免重复定位
+  // fetchHistoryMessages 基于当前会话游标向前翻页
+  const MAX_HISTORY_PAGES = 20
+  for (let page = 0; page < MAX_HISTORY_PAGES && !isLoaded(); page++) {
+    const { isLast } = await fetchHistoryMessages()
+    if (isLast)
+      break
+  }
+
+  if (isLoaded()) {
+    // 定位完成后清除记录避免重复定位，胶囊随之消失
     nextTick(() => {
       requestLocate(firstAtMeMsgId)
       stores.message.clearAtMe(cvsId)
     })
   }
   else {
-    // 消息不在当前已加载列表中，提示用户向上加载更多历史
-    // 可选：自动触发历史消息加载直到找到该消息（此处仅做提示）
-    logger.warn('[Chat] @me message not in loaded history, scroll up to load more:', firstAtMeMsgId)
+    showToast(t('chat.atMeIndicator.notFound') ?? '未找到 @我的消息', 'warning')
   }
 }
 
@@ -761,8 +781,8 @@ watch(currentConversation, async (cvs, oldCvs) => {
     logger.warn('[Chat] fetchPinnedMessages failed:', formatSdkError(err))
   })
 
-  // 自动定位到首条@我的消息（如果启用）
-  if (props.config?.messageList?.autoLocateAtMe !== false) {
+  // 自动定位到首条@我的消息（如果启用；启用 @我指示器时让位给胶囊点击定位）
+  if (props.config?.messageList?.autoLocateAtMe !== false && !atMeIndicatorEnabled.value) {
     // 如果刚刚加载了历史消息，等待渲染完成后再定位
     if (historyLoaded) {
       nextTick(() => {
@@ -774,6 +794,18 @@ watch(currentConversation, async (cvs, oldCvs) => {
     }
   }
 }, { immediate: true })
+
+/** @我指示器：定位到首条@我的消息 */
+function onAtMeLocate() {
+  const cvsId = currentConversation.value?.id
+  if (cvsId)
+    locateAtMeMessage(cvsId)
+}
+
+/** @我指示器面板：点击成员打开名片弹窗 */
+function onAtMeMemberClick(member: UiGroupMember) {
+  toggleUserCardModal(member.userId)
+}
 
 /** 多选模式底部操作 */
 /** 转发弹窗显示状态 */
@@ -1330,6 +1362,18 @@ async function doRemoveAdmin(member: UiGroupMember) {
                   </div>
                 </slot>
                 <slot name="header-extra" :conversation="currentConversation" />
+                  <AtMeIndicator
+                    v-if="atMePlacement === 'header' && showAtMeIndicator"
+                    class="chat__at-me-indicator--header"
+                    :max-member-preview="atMeMaxMemberPreview"
+                    @locate="onAtMeLocate"
+                    @member-click="onAtMeMemberClick"
+                    @view-all-members="openDrawer"
+                  >
+                    <template v-if="$slots['at-me-board']" #board="scope">
+                      <slot name="at-me-board" v-bind="scope" />
+                    </template>
+                  </AtMeIndicator>
               </div>
               <IconButton
                 v-if="searchEnabled && showHeaderSearchEntry"
@@ -1361,6 +1405,21 @@ async function doRemoveAdmin(member: UiGroupMember) {
             v-if="showGroupAnnouncementBar && isGroupChat && currentConversation"
             :group-id="currentConversation.id"
           />
+
+            <!-- 「有人@我」胶囊（floating 落点：悬浮在消息列表区域右上角） -->
+            <AtMeIndicator
+              v-if="atMePlacement === 'floating' && showAtMeIndicator"
+              class="chat__at-me-indicator"
+              :style="{ top: `${headerHeight + 8}px` }"
+              :max-member-preview="atMeMaxMemberPreview"
+              @locate="onAtMeLocate"
+              @member-click="onAtMeMemberClick"
+              @view-all-members="openDrawer"
+            >
+              <template v-if="$slots['at-me-board']" #board="scope">
+                <slot name="at-me-board" v-bind="scope" />
+              </template>
+            </AtMeIndicator>
 
           <!-- 消息列表 -->
           <MessageList
@@ -1822,6 +1881,18 @@ async function doRemoveAdmin(member: UiGroupMember) {
   font-weight: var(--uikit-font-weight-semibold);
   color: var(--uikit-text-secondary);
   white-space: nowrap;
+}
+
+/* 「有人@我」胶囊（floating 落点）：绝对定位悬浮于消息列表区域右上角，不挤压布局 */
+.chat__at-me-indicator {
+  position: absolute;
+  right: 12px;
+  z-index: 6;
+}
+
+/* header 落点：行内展示在标题行尾 */
+.chat__at-me-indicator--header {
+  flex-shrink: 0;
 }
 
 .chat__typing {

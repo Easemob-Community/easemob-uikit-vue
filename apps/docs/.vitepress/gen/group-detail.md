@@ -10,11 +10,11 @@
 
 ### Events
 
-| 事件名            | 参数              | 说明                          |
+| 事件名            | 参数              | 说明                     |
 | --- | --- | --- |
-| `send-message` | groupId: string | —                           |
-| `leaved`       | groupId: string | 退出群聊成功后触发（组件内部已删除对应会话与消息缓存） |
-| `destroyed`    | groupId: string | 解散群聊成功后触发（组件内部已删除对应会话与消息缓存） |
+| `send-message` | groupId: string | —                      |
+| `leaved`       | groupId: string | 退出群聊经 useGroup 成功处理后触发 |
+| `destroyed`    | groupId: string | 解散群聊经 useGroup 成功处理后触发 |
 
 ### Slots
 

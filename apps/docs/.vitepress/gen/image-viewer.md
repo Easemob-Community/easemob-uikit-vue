@@ -3,14 +3,15 @@
 
 ### Props
 
-| 属性                  | 类型         | 默认值     | 说明                    |
+| 属性                  | 类型                   | 默认值       | 说明                                                                                                                                                                                                                                                                                                 |
 | --- | --- | --- | --- |
-| srcs                | `string[]` | —       | 图片 URL 列表（多图相册）       |
-| index               | `number`   | `0`     | 当前展示索引（v-model:index） |
-| show                | `boolean`  | `false` | 是否显示（v-model:show 受控） |
-| showToolbar         | `boolean`  | `true`  | 是否显示工具栏（缩放/旋转/适应屏/下载） |
-| showNavigator       | `boolean`  | `true`  | 是否显示多图切换箭头与索引指示       |
-| closeOnClickOverlay | `boolean`  | `true`  | 点击遮罩是否关闭              |
+| srcs                | `string[]`           | —         | 图片 URL 列表（多图相册）                                                                                                                                                                                                                                                                                    |
+| index               | `number`             | `0`       | 当前展示索引（v-model:index）                                                                                                                                                                                                                                                                              |
+| show                | `boolean`            | `false`   | 是否显示（v-model:show 受控）                                                                                                                                                                                                                                                                              |
+| showToolbar         | `boolean`            | `true`    | 是否显示工具栏（缩放/旋转/适应屏/下载）                                                                                                                                                                                                                                                                              |
+| showNavigator       | `boolean`            | `true`    | 是否显示多图切换箭头与索引指示                                                                                                                                                                                                                                                                                    |
+| closeOnClickOverlay | `boolean`            | `true`    | 点击遮罩是否关闭                                                                                                                                                                                                                                                                                           |
+| downloadBlocked     | `'guide' \| 'toast'` | `'guide'` | 下载被环境拦截（微信/企微内嵌等不支持直接下载）时的处理，默认 'guide'：<br>- 'guide'：弹「浏览器打开下载引导」弹层（自动复制链接 + 分端指引）<br>- 'toast'：toast 提示「请在浏览器中打开以下载文件」<br>/ How to handle a download blocked by the environment (WeChat/WeCom webview).<br>Default 'guide' shows an open-in-browser guide dialog; 'toast' keeps the legacy hint. |
 
 ### Events
 

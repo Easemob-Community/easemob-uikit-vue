@@ -21,6 +21,7 @@ export { default as EmMultiBodyMessage } from './message-item/multi-body-message
 export { default as EmSimpleInput } from './message-input/simple-input.vue'
 export { default as EmRichInput } from './message-input/rich-input.vue'
 export { default as EmMentionPicker } from './mention/mention-picker.vue'
+export { default as EmAtMeIndicator } from './at-me-indicator/at-me-indicator.vue'
 
 export { default as EmGroupReadReceiptModal } from './group-read-receipt-modal/group-read-receipt-modal.vue'
 export { default as EmForwardModal } from './forward-modal/forward-modal.vue'

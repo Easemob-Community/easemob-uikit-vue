@@ -389,12 +389,32 @@ async function handleSendFile(
   videoDuration?: number,
   context = createSendContext(true),
 ): Promise<boolean> {
-  const file = typeof files === 'string'
-    ? files
-    : files instanceof File
-      ? files
-      : Array.from(files)[0]
-  if (!file || (type !== MESSAGE_TYPE.IMAGE && typeof file === 'string'))
+  // 远端 URL 图片（来自复合消息 plan）保持单条逻辑
+  if (typeof files === 'string') {
+    if (type !== MESSAGE_TYPE.IMAGE)
+      return false
+    const ext = buildExtWithMentions(context.quote, mentionList)
+    const canSend = await runBeforeSend({ type })
+    if (!canSend || !isCurrentConversation(context.conversationId))
+      return false
+    try {
+      const msg = await sendImageMessage(files, groupReadReceiptConfig.value, ext)
+      notifySendSuccess(context)
+      runAfterSend(msg)
+      clearQuoteForSend(context)
+      return true
+    }
+    catch (e: any) {
+      logger.error('[MessageInput] sendFile failed:', formatSdkError(e))
+      showToast(resolveSdkErrorMessage(e, 'message.send.failed', t), 'error')
+      return false
+    }
+  }
+
+  const fileList = files instanceof File
+    ? [files]
+    : Array.from(files)
+  if (fileList.length === 0)
     return false
 
   const ext = buildExtWithMentions(context.quote, mentionList)
@@ -402,20 +422,23 @@ async function handleSendFile(
   if (!canSend || !isCurrentConversation(context.conversationId))
     return false
 
+  // 多选文件逐条发送；任一失败即中断，避免部分成功后继续刷消息
   try {
-    let msg: any
-    if (type === MESSAGE_TYPE.IMAGE) {
-      msg = await sendImageMessage(file, groupReadReceiptConfig.value, ext)
-    }
-    else if (type === MESSAGE_TYPE.VIDEO) {
-      const duration = videoDuration ?? await getVideoDuration(file as File)
-      msg = await sendVideoMessage(file as File, duration, groupReadReceiptConfig.value, ext)
-    }
-    else {
-      msg = await sendFileMessage(file as File, groupReadReceiptConfig.value, ext)
+    let lastMsg: any
+    for (const file of fileList) {
+      if (type === MESSAGE_TYPE.IMAGE) {
+        lastMsg = await sendImageMessage(file, groupReadReceiptConfig.value, ext)
+      }
+      else if (type === MESSAGE_TYPE.VIDEO) {
+        const duration = videoDuration ?? await getVideoDuration(file)
+        lastMsg = await sendVideoMessage(file, duration, groupReadReceiptConfig.value, ext)
+      }
+      else {
+        lastMsg = await sendFileMessage(file, groupReadReceiptConfig.value, ext)
+      }
     }
     notifySendSuccess(context)
-    runAfterSend(msg)
+    runAfterSend(lastMsg)
     clearQuoteForSend(context)
     return true
   }

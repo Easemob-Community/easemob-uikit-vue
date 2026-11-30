@@ -543,17 +543,12 @@ function triggerFileInput(type: 'image' | 'file' | 'video') {
   ref.value?.click()
 }
 
-async function onFileSelected(type: 'image' | 'file' | 'video', event: Event) {
+function onFileSelected(type: 'image' | 'file' | 'video', event: Event) {
   const input = event.target as HTMLInputElement
   const files = input.files
   if (!files || files.length === 0)
     return
-  if (props.enableMultiBody)
-    await addAttachmentFiles(Array.from(files))
-  else if (type === MESSAGE_TYPE.IMAGE)
-    insertInlineImages([files[0]!])
-  else
-    emit('send-file', type, files)
+  emit('send-file', type, files)
   input.value = ''
 }
 

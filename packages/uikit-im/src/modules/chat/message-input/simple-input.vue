@@ -328,10 +328,7 @@ async function onFileSelected(type: 'image' | 'file' | 'video', event: Event) {
   const files = input.files
   if (!files || files.length === 0)
     return
-  if (props.enableMultiBody)
-    await addAttachments(Array.from(files))
-  else
-    emit('send-file', type, files)
+  emit('send-file', type, files)
   input.value = ''
 }
 
