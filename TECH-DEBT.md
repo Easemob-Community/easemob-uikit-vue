@@ -1621,3 +1621,12 @@
   - 根因：组件仅支持遮罩点击与 ESC 关闭，没有可见关闭按钮；图片自身阻止点击冒泡，触屏用户缺少明确出口。
   - 修复：右上角新增带可访问名称的 44×44px 关闭按钮，复用既有 `close()` 与 `button.close` 文案，支持焦点态及顶部安全区；公开 props/emits 与遮罩配置语义不变。
   - 验证：新增 `image-viewer.test.ts`，先因关闭按钮不存在失败，再验证点击后 `show=false`、`close` 触发且浮层移除。
+
+
+- [x] **D159. iOS 下 EmPopup 动态遮罩无法点击关闭**
+  - 已于 2026-11-30 修复。
+  - 现象：iOS Safari、微信、企微中，经「@我 → 群成员 → 联系人详情」打开底部名片后，点击遮罩无法关闭；Android 正常。
+  - 根因：遮罩关闭仅依赖 VueUse `onClickOutside` 的 window `click` 委托。其 iOS workaround 只给首次执行时已有的 `body.children` 补监听，而 Popup 遮罩是后续 Teleport 动态挂载的普通 div，未被覆盖，导致全局 click 不触发。
+  - 修复：`packages/uikit-core/src/components/popup/popup.vue` 改为有遮罩时由 overlay 自身 `@click` 发出一次 `update:show(false)` + `close`；无遮罩弹层继续走 `onClickOutside`，两条路径互斥避免双发。
+  - 验证：新增 `components/popup/__tests__/popup.test.ts`，先验证 iOS 委托失效场景无法关闭，再确认修复后 iOS/常规路径均只关闭一次；core 与 im 类型检查、构建及 demo 构建通过，移动视口实测联系人详情遮罩可关闭。
+  - 关联 skill：`uikit-h5-adaptation` / `uikit-component-authoring`。

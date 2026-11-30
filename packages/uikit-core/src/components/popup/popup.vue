@@ -239,6 +239,10 @@ useEscToClose(computed(() => props.show && props.closeOnEsc), () => {
 })
 
 onClickOutside(contentRef, (event) => {
+  // iOS 对动态 Teleport 的普通 div 不一定派发 window 委托 click，有遮罩时改由遮罩自身处理。
+  // 与 onOverlayClick 互斥，避免桌面端一次点击重复发出关闭事件。
+  if (props.overlay)
+    return
   if (ignoreClickOutside.value)
     return
   // 锚定模式下点击 anchor 本身不关闭 popup
@@ -258,6 +262,13 @@ onClickOutside(contentRef, (event) => {
     emit('close')
   }
 })
+
+function onOverlayClick() {
+  if (props.closeOnClickOverlay && props.show) {
+    emit('update:show', false)
+    emit('close')
+  }
+}
 
 function onCloseClick() {
   emit('update:show', false)
@@ -317,7 +328,7 @@ onUnmounted(() => {
         :style="{ zIndex: effectiveZIndex }"
       >
         <!-- 遮罩层拦截 touchmove，防止弹层打开时背景滚动穿透（内容区不拦截，保证弹层内可滚动） -->
-        <div v-if="props.overlay" class="uikit-popup__overlay" @touchmove.prevent />
+        <div v-if="props.overlay" class="uikit-popup__overlay" @click="onOverlayClick" @touchmove.prevent />
         <Transition :name="transitionName">
           <div
             v-if="props.show"
