@@ -6,7 +6,7 @@ import { useChat } from '../../../composables/use-chat'
 import { useQuote } from '../../../composables/use-quote'
 import { useGroup } from '../../../composables/use-group'
 import { useUIKit } from '../../../composables/use-uikit'
-import { useViewport } from '@easemob-community/uikit-core'
+import { useThemeStore, useViewport } from '@easemob-community/uikit-core'
 import { usePullRefresh } from '@easemob-community/uikit-core'
 import { useLocale } from '@easemob-community/uikit-core'
 import { CONVERSATION_TYPE, MESSAGE_STATUS, MESSAGE_TYPE } from '@easemob-community/uikit-core'
@@ -20,9 +20,13 @@ import { resolveVoiceToTextErrorMessage } from '../../../composables/use-message
 import { detectEnvironment, downloadFile, isDownloadBlockedError } from '@easemob-community/uikit-core'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import { createLogger } from '@easemob-community/uikit-core'
-import MessageVirtualList from './message-virtual-list.vue'
 import { createMultiBodyClipboardData } from '../../../composables/multi-body.utils'
 import { useDownloadBlocked } from '../download-guide/use-download-blocked'
+import MessageVirtualList from './message-virtual-list.vue'
+import { resolveMessageAppend } from './message-append.utils'
+import type { MessageAppendSnapshot } from './message-append.utils'
+import { captureVisibleMessageAnchor, readMessageSpacing, restoreVisibleMessageAnchor } from './message-list-dom.utils'
+import type { VisibleMessageAnchor } from './message-list-dom.utils'
 
 const props = defineProps<MessageListProps>()
 
@@ -44,7 +48,7 @@ export interface MessageListEmits {
   (e: 'edit', message: UiMessage): void
   /** 点击消息操作菜单中的"转发"时触发，参数为待转发的消息数组（当前为单条）/ Emitted when "Forward" in the message action menu is clicked, with the messages to forward (currently a single item) */
   (e: 'forward', messages: UiMessage[]): void
-  /** 点击消息中的 @提及（@mention）时触发，参数为被提及的用户 ID / Emitted when an @mention in a message is clicked, with the mentioned user ID */
+  /** 点击消息中的 @提及时触发；优先传真实用户 ID，旧多人消息无法还原映射时回落展示名 / Emitted on mention click; prefers the real user ID and falls back to the display name for ambiguous legacy messages */
   (e: 'mention-click', userId: string): void
   /** 点击位置（location）消息时触发，参数为位置消息体与对应消息 / Emitted when a location message is clicked, with the location body and the message */
   (e: 'location-click', body: LocationMessageBody, message: UiMessage): void
@@ -62,6 +66,7 @@ const { messages, currentConversation, isMultiSelectMode, toggleMessageSelection
 const { setQuote, locateRequest, setHighlight } = useQuote()
 const { isMobile } = useViewport()
 const { h5, stores } = useUIKit()
+const themeStore = useThemeStore()
 const { fetchGroupMembers } = useGroup()
 const { t } = useLocale()
 const { show: showToast } = useToast()
@@ -69,6 +74,8 @@ const { show: showToast } = useToast()
 /** 剪贴板能力：优先使用 navigator.clipboard，不可用时自动降级 execCommand */
 const { copy: copyToClipboard, isSupported: isClipboardSupported } = useClipboard({ legacy: true })
 
+/** 消息列表根容器引用 */
+const messageListRef = ref<HTMLElement>()
 /** 消息列表容器引用 */
 const listRef = ref<HTMLElement>()
 /** 内容层（普通滚动模式）：ResizeObserver 观测对象，尺寸即列表内容高度 */
@@ -93,6 +100,20 @@ const messageGap = computed(() => messageListConfig.value?.messageGap)
 
 /** 消息列表内边距（未配置时跟随全局密度变量） */
 const messagePadding = computed(() => messageListConfig.value?.messagePadding)
+
+const themedMessageGap = ref(16)
+const themedMessagePadding = ref(12)
+
+function syncMessageSpacing() {
+  const root = messageListRef.value
+  if (!root)
+    return
+  const spacing = readMessageSpacing(root)
+  if (messageGap.value === undefined)
+    themedMessageGap.value = spacing.gap
+  if (messagePadding.value === undefined)
+    themedMessagePadding.value = spacing.padding
+}
 
 /** 普通滚动模式样式：显式配置优先，否则走 --uikit-message-gap / --uikit-message-padding */
 const nativeScrollStyle = computed(() => {
@@ -136,6 +157,7 @@ const historyCursor = ref('')
 
 /** 加载历史消息中 */
 const loadingHistory = ref(false)
+let historyGeneration = 0
 
 /** 是否还有更多历史消息 */
 const hasMoreHistory = ref(true)
@@ -152,13 +174,13 @@ const isAtBottom = ref(true)
  */
 let stickToBottomUntil = 0
 let contentResizeObserver: ResizeObserver | null = null
+let nativeScrollContainer: HTMLElement | undefined
 
 /** 未读新消息数 */
 const unreadNewCount = ref(0)
 
-/** 用于区分新消息追加与历史消息前置 */
-const previousConversationId = ref('')
-const previousLastMsgId = ref('')
+/** 消息追加快照：稳定 localId 身份 + 既有 ID 集合，兼容满额增一删一 */
+let appendSnapshot: MessageAppendSnapshot | undefined
 
 /** 滚动状态 —— 仅普通滚动模式使用 */
 const { arrivedState } = useScroll(listRef, { throttle: 100 })
@@ -186,6 +208,46 @@ function onVirtualScroll(event: Event) {
   }
 }
 
+let modeSwitchGeneration = 0
+let bottomRequestGeneration = 0
+let bottomRequestPending = false
+let bottomSettleFrame: number | null = null
+
+function onVirtualReachBottom() {
+  isAtBottom.value = true
+  unreadNewCount.value = 0
+  bottomRequestPending = false
+  if (bottomSettleFrame !== null)
+    cancelAnimationFrame(bottomSettleFrame)
+  bottomSettleFrame = null
+}
+
+function getVirtualScrollContainer(): HTMLElement | undefined {
+  return (virtualListRef.value as unknown as { listRef?: HTMLElement } | undefined)?.listRef
+}
+
+watch(enableVirtual, (useVirtual) => {
+  const generation = ++modeSwitchGeneration
+  if (bottomRequestPending) {
+    void nextTick(() => {
+      if (generation === modeSwitchGeneration && bottomRequestPending)
+        scrollToBottom()
+    })
+    return
+  }
+  if (isAtBottom.value) {
+    void nextTick(() => {
+      if (generation === modeSwitchGeneration)
+        scrollToBottom()
+    })
+    return
+  }
+  const previousContainer = useVirtual ? listRef.value : getVirtualScrollContainer()
+  const anchor = previousContainer ? captureVisibleMessageAnchor(previousContainer) : null
+  if (anchor)
+    void restoreModeSwitchAnchor(anchor, useVirtual, generation)
+})
+
 /**
  * 监听当前会话切换，重置状态并滚动到底部
  *  ⚠️ 切勿改回监听 messages.value 引用：prependMessages 加载历史时也会替换数组引用，
@@ -194,12 +256,12 @@ function onVirtualScroll(event: Event) {
 watch(
   () => currentConversation.value?.id,
   (cvsId) => {
+    historyGeneration += 1
     if (!cvsId)
       return
     unreadNewCount.value = 0
     isAtBottom.value = true
-    previousConversationId.value = cvsId
-    previousLastMsgId.value = messages.value[messages.value.length - 1]?.msgServerId || messages.value[messages.value.length - 1]?.msgLocalId || ''
+    appendSnapshot = resolveMessageAppend(undefined, messages.value, cvsId).nextSnapshot
     // 同步 cursor 状态：如果 useChat 已经加载过历史，使用缓存
     const cached = getHistoryCursor(cvsId)
     historyCursor.value = cached.cursor
@@ -215,42 +277,30 @@ watch(
   { flush: 'post', immediate: true },
 )
 
-/** 监听消息数量变化，处理新消息到达时的智能滚动 */
-watch(
-  () => messages.value.length,
-  async (newLen, oldLen) => {
-    const cvsId = currentConversation.value?.id || ''
-    // 切换会话时重置基准，避免把旧会话的 lastMsgId 带过来
-    if (cvsId !== previousConversationId.value) {
-      previousConversationId.value = cvsId
-      previousLastMsgId.value = messages.value[newLen - 1]?.msgServerId || messages.value[newLen - 1]?.msgLocalId || ''
-      return
+/** 监听消息数组与尾部身份，处理新消息到达时的智能滚动 */
+watch(messages, async (currentMessages) => {
+  const cvsId = currentConversation.value?.id || ''
+  const previousSnapshot = appendSnapshot
+  const result = resolveMessageAppend(previousSnapshot, currentMessages, cvsId)
+  appendSnapshot = result.nextSnapshot
+  if (result.nextSnapshot === previousSnapshot)
+    return
+
+  const appended = result.appended
+  if (appended.length > 0) {
+    const lastMsg = appended[appended.length - 1]
+    if (lastMsg?.isSelf) {
+      scrollToBottom()
     }
-    if (newLen <= (oldLen || 0))
-      return
-    const lastMsg = messages.value[newLen - 1]
-    const lastId = lastMsg?.msgServerId || lastMsg?.msgLocalId || ''
-    // lastId 没变说明是前置历史消息，不应该计入新消息
-    const isAppend = lastId !== '' && lastId !== previousLastMsgId.value
-    previousLastMsgId.value = lastId
-    if (isAppend) {
-      if (lastMsg?.isSelf) {
-        // 自己发送的消息，始终滚动到底部
-        scrollToBottom()
-      }
-      else if (isAtBottom.value) {
-        // 在底部，自动滚动
-        scrollToBottom()
-      }
-      else {
-        // 不在底部，按新增条数累积未读
-        unreadNewCount.value += newLen - (oldLen || 0)
-      }
+    else if (isAtBottom.value) {
+      scrollToBottom()
     }
-    // 如果消息列表仍未撑满视口，继续自动加载历史
-    await ensureHistoryFill()
-  },
-)
+    else {
+      unreadNewCount.value += appended.length
+    }
+  }
+  await ensureHistoryFill()
+})
 
 /**
  * 流式消息内容增长时跟随滚动：分片更新只改最后一条消息的内容、不改消息数量，
@@ -269,14 +319,36 @@ watch(
   },
 )
 
+function scheduleVirtualBottomSettle(request: number) {
+  if (bottomSettleFrame !== null)
+    cancelAnimationFrame(bottomSettleFrame)
+  bottomSettleFrame = requestAnimationFrame(() => {
+    bottomSettleFrame = requestAnimationFrame(() => {
+      bottomSettleFrame = null
+      if (request === bottomRequestGeneration)
+        bottomRequestPending = false
+    })
+  })
+}
+
 /** 滚动到底部 */
 function scrollToBottom() {
+  const request = ++bottomRequestGeneration
+  bottomRequestPending = true
+  modeSwitchGeneration += 1
+  if (bottomSettleFrame !== null)
+    cancelAnimationFrame(bottomSettleFrame)
+  bottomSettleFrame = null
   nextTick(() => {
     if (enableVirtual.value) {
       virtualListRef.value?.scrollToBottom()
+      scheduleVirtualBottomSettle(request)
     }
-    else if (listRef.value) {
-      listRef.value.scrollTop = listRef.value.scrollHeight
+    else {
+      if (listRef.value)
+        listRef.value.scrollTop = listRef.value.scrollHeight
+      if (request === bottomRequestGeneration)
+        bottomRequestPending = false
     }
   })
 }
@@ -294,36 +366,53 @@ function cancelStickWindow() {
   stickToBottomUntil = 0
 }
 
+function bindNativeScrollContainer(container: HTMLElement | undefined) {
+  if (nativeScrollContainer === container)
+    return
+  nativeScrollContainer?.removeEventListener('wheel', cancelStickWindow)
+  nativeScrollContainer?.removeEventListener('touchmove', cancelStickWindow)
+  nativeScrollContainer = container
+  container?.addEventListener('wheel', cancelStickWindow, { passive: true })
+  container?.addEventListener('touchmove', cancelStickWindow, { passive: true })
+}
+
+function bindContentResizeObserver(content: HTMLElement | undefined) {
+  contentResizeObserver?.disconnect()
+  contentResizeObserver = null
+  if (!content || enableVirtual.value || typeof ResizeObserver === 'undefined')
+    return
+  contentResizeObserver = new ResizeObserver(() => {
+    if (enableVirtual.value)
+      return
+    const el = listRef.value
+    if (!el)
+      return
+    if (isAtBottom.value || Date.now() < stickToBottomUntil)
+      el.scrollTop = el.scrollHeight
+  })
+  contentResizeObserver.observe(content)
+}
+
+watch(listRef, bindNativeScrollContainer, { flush: 'post' })
+watch(contentRef, bindContentResizeObserver, { flush: 'post' })
+watch([() => themeStore.density, messageGap, messagePadding], () => {
+  void nextTick(syncMessageSpacing)
+}, { flush: 'post' })
+
 onMounted(() => {
-  const container = listRef.value
-  const content = contentRef.value
-  if (container) {
-    container.addEventListener('wheel', cancelStickWindow, { passive: true })
-    container.addEventListener('touchmove', cancelStickWindow, { passive: true })
-  }
-  if (content && typeof ResizeObserver !== 'undefined') {
-    contentResizeObserver = new ResizeObserver(() => {
-      if (enableVirtual.value)
-        return
-      const el = listRef.value
-      if (!el)
-        return
-      if (isAtBottom.value || Date.now() < stickToBottomUntil) {
-        el.scrollTop = el.scrollHeight
-      }
-    })
-    contentResizeObserver.observe(content)
-  }
+  syncMessageSpacing()
+  bindNativeScrollContainer(listRef.value)
+  bindContentResizeObserver(contentRef.value)
 })
 
 onUnmounted(() => {
+  historyGeneration += 1
   contentResizeObserver?.disconnect()
   contentResizeObserver = null
-  const container = listRef.value
-  if (container) {
-    container.removeEventListener('wheel', cancelStickWindow)
-    container.removeEventListener('touchmove', cancelStickWindow)
-  }
+  bindNativeScrollContainer(undefined)
+  if (bottomSettleFrame !== null)
+    cancelAnimationFrame(bottomSettleFrame)
+  bottomSettleFrame = null
 })
 
 defineExpose({
@@ -341,6 +430,8 @@ async function loadMoreHistory() {
   if (loadingHistory.value || !hasMoreHistory.value)
     return
   loadingHistory.value = true
+  const requestGeneration = historyGeneration
+  const requestModeGeneration = modeSwitchGeneration
 
   // 根据当前模式选择正确的容器和恢复方式
   const isVirtual = enableVirtual.value
@@ -354,6 +445,8 @@ async function loadMoreHistory() {
   try {
     // fetchHistoryMessages 内部会自动管理 cursor，无需传入
     const result = await fetchHistoryMessages()
+    if (requestGeneration !== historyGeneration)
+      return
     historyLoadFailed.value = false
     if (result) {
       historyCursor.value = result.cursor
@@ -367,13 +460,22 @@ async function loadMoreHistory() {
     }
   }
   catch (e) {
+    if (requestGeneration !== historyGeneration)
+      return
     logger.error('[MessageList] loadMoreHistory failed:', formatSdkError(e))
     // 加载失败不视为"没有更多"：保留 hasMoreHistory，给出重试入口
     historyLoadFailed.value = true
   }
-  loadingHistory.value = false
+  finally {
+    if (requestGeneration === historyGeneration)
+      loadingHistory.value = false
+  }
+  if (requestGeneration !== historyGeneration)
+    return
 
   // 恢复滚动位置：加载后 scrollHeight 变化了，需要补偿 scrollTop
+  if (requestModeGeneration !== modeSwitchGeneration)
+    return
   if (isVirtual && virtualListRef.value) {
     // 虚拟列表模式：通过组件方法恢复
     (virtualListRef.value as unknown as { preserveScrollPosition?: (t: number, h: number) => void })?.preserveScrollPosition?.(prevScrollTop, prevScrollHeight)
@@ -381,6 +483,8 @@ async function loadMoreHistory() {
   else if (container && prevScrollHeight > 0) {
     // 普通滚动模式：直接操作 DOM，确保恢复后 scrollTop > threshold 避免立即再次触发
     await nextTick()
+    if (requestGeneration !== historyGeneration || requestModeGeneration !== modeSwitchGeneration)
+      return
     const newScrollHeight = container.scrollHeight
     const targetScrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight)
     container.scrollTop = Math.max(targetScrollTop, 60)
@@ -817,6 +921,38 @@ const messagesWithDividers = computed(() => {
   return result
 })
 
+async function restoreModeSwitchAnchor(
+  anchor: VisibleMessageAnchor,
+  useVirtual: boolean,
+  generation: number,
+) {
+  await nextTick()
+  if (generation !== modeSwitchGeneration)
+    return
+  if (useVirtual) {
+    const itemIndex = messagesWithDividers.value.findIndex((item) => {
+      if (item.type !== 'message')
+        return false
+      const message = item.data as UiMessage
+      return (message.msgServerId || message.msgLocalId) === anchor.messageId
+    })
+    if (itemIndex < 0)
+      return
+    virtualListRef.value?.scrollToIndex(itemIndex)
+  }
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (useVirtual) {
+      await nextTick()
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+    }
+    if (generation !== modeSwitchGeneration)
+      return
+    const container = useVirtual ? getVirtualScrollContainer() : listRef.value
+    if (container && restoreVisibleMessageAnchor(container, anchor))
+      return
+  }
+}
+
 const slots = useSlots()
 /** 透传给气泡包装器的类型级插槽名（排除列表级插槽 history-tip，避免透传到每条消息气泡） */
 const bubbleSlotNames = computed(() => Object.keys(slots).filter(name => name !== 'history-tip'))
@@ -907,7 +1043,7 @@ watch(locateRequest, (req) => {
 </script>
 
 <template>
-  <div class="message-list" :class="{ 'message-list--bubble-plain': messageListConfig?.bubbleStyle === 'plain' }">
+  <div ref="messageListRef" class="message-list" :class="{ 'message-list--bubble-plain': messageListConfig?.bubbleStyle === 'plain' }">
     <!-- H5 下拉刷新指示器 -->
     <div
       v-if="historyMode === 'pull-down' && enableLoadHistory"
@@ -925,9 +1061,10 @@ watch(locateRequest, (req) => {
       :items="messagesWithDividers"
       key-field="key"
       :estimate-height="80"
-      :gap="messageGap ?? 16"
-      :padding="messagePadding ?? 12"
+      :gap="messageGap ?? themedMessageGap"
+      :padding="messagePadding ?? themedMessagePadding"
       @reach-top="loadMoreHistory"
+      @reach-bottom="onVirtualReachBottom"
       @scroll="onVirtualScroll"
     >
       <template #default="{ item }">

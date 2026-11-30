@@ -71,12 +71,23 @@
 - **边界**：首轮仍需 `会话数/20` 次请求；若还要再降，可评估改用 `getConversationListByRemindType` 只拉非默认项（需先确认服务端语义与 DURATION/INTERVAL 规则覆盖）。
 - **关联 skill**：`uikit-log-analysis` / `uikit-sdk-adapter-architecture`
 
+### [ ] D160. 单会话满 300 条后 prepend 历史被整体裁剪，游标前进但界面无新内容
+
+- **现象**：消息数达到 `maxMessageCount`（默认 300）后继续触顶加载，更老的一页历史合并排序后经 `slice(-maxMessageCount)` 被整体裁掉；界面仍显示原 300 条，历史游标却已前进，`hasMoreHistory` 可能继续为 true，反复触顶产生无可见结果的请求。
+- **证据**：`store/message.ts` 的 `trim()` 固定保留最新 N 条，`prependMessages()` 对合并后的历史同样调用该裁剪；双 adapter 的 `fetchHistory` 都先写 store 再返回新游标。现有 `prependMessages 触发 trim 时被裁掉的新消息不登记索引` 测试也固定了新历史可能被裁的行为。
+- **候选策略（需先定产品语义）**：① 历史翻页期间允许临时超出上限；② 保留可视窗口上下各 N 条而非全局只留最新；③ 满额后停止继续翻页并明确提示。不能用单纯调大默认上限掩盖。
+- **关联**：D157 / [MESSAGE-VIRTUAL-SCROLL-REVIEW.md](docs/MESSAGE-VIRTUAL-SCROLL-REVIEW.md) R4。
+- **关联 skill**：`uikit-message-rendering` / `uikit-store-composable`
+
 ### [ ] D157. 大量消息虚拟滚动：封顶后发送不置底、程序置底坐标失真与高度模型漂移
 
 - **现象**：消息数超过 100 进入 `MessageVirtualList` 后，自己发送消息可能不自动置底；点击输入框或程序置底后出现断档/大面积空白，手动滚动一下又恢复。达到默认 300 条上限后，发送不置底成为确定性问题。
 - **证据**：`modules/chat/message-list/message-list.vue` 仅以 `messages.length` 识别新消息，而 `store/message.ts` 满 300 条后增一删一，长度不变；`message-virtual-list.vue` 的 `scrollToBottom()` 将内部坐标写成未钳制的 `scrollHeight`，与真实 DOM `scrollTop` 不一致；可见区/padding 累加漏算 `gap`，实测行高却包含随当前末项变化的 padding，且虚拟模式无视口与行高 ResizeObserver 补偿。
 - **方案**：见 [MESSAGE-VIRTUAL-SCROLL-FIX-PLAN.md](docs/MESSAGE-VIRTUAL-SCROLL-FIX-PLAN.md)。采用无依赖原生重构：尾部身份追加快照、统一 key/offsets 几何模型、真实 DOM 滚动状态、行与视口批量测量、prepend key 锚点；保持公开 props/emits/expose 契约，滚动期复杂度由约 `O(n)` 降为 `O(log n+k)`。
 - **风险**：重点覆盖变高测量循环、满额批量追加未读、prepend 二次跳动、快速滚动 buffer 不足、模式切换 observer 重绑、rAF 卸载竞争与原生 scroll anchoring 双重补偿；性能指标须浏览器实测，不以复杂度分析代替。
+- **实施进展（2026-11-30，尚未关项）**：已按方案完成追加识别、几何纯函数、真实 DOM 滚动同步、行/视口测量、prepend 锚点与滚动意图互斥；独立审查发现的 history-tip 锚点覆盖、实测二次跳动和定位竞争均已补测试修复。包内 184 项测试、im 类型检查/构建、demo 类型检查通过；直接组件 story 的桌面/移动视口追加置底、prepend、动态变高与 300 条 trim 通过。真实聊天页 SDK 收发、输入框、键盘、完整 H5 矩阵和性能对照尚未验证，因此保持未勾选。
+- **复审修复（2026-11-30）**：修复 prepend 锚点不释放导致的外部滚动/程序置底/定位回拉，明确 bottom/index 优先于 preserve；补非底部头部 trim 保位、跨会话锚点清理、无 scroll 事件 DOM 同步、RO 按 key 精准重测、重复 key 告警降频和虚拟容器 overscroll 约束。普通↔虚拟切换按首个可见消息恢复，虚拟间距跟随真实密度变量，程序置底通过既有 `reach-bottom` 同步父组件。消息目录 6 个测试文件 / 54 项、im 全量 33 个测试文件 / 217 项通过，im 类型检查/构建和 demo 类型检查通过；桌面 story 完成 prepend→外部滚动→置底→定位，移动仿真有真实内容无空白。R4 独立为 D160，chatroom R9 未纳入；真实聊天页、完整 H5 与性能矩阵仍待验收。
+- **真实 Demo 反馈（2026-11-30，仍未关项）**：用户按“压测脚本持续向指定群灌入 1000 条（5 条/秒）→ 客户端持续收消息时点击进入会话 → 上滑”仍观察到区域空白；说明已有组件与本地压力采样不能替代该真实时序验收，空白根因尚未定位，不能据此宣称 D157 已解决。另确认虚拟容器四向 padding 被移除时带走了左右内边距，已补 `padding-inline` 并增加回归测试，纵向仍由 spacer 几何计算。用户决定暂不新增压测，后续重新验收时需优先采集空白当帧的 DOM/滚动状态。
 - **关联 skill**：`uikit-message-rendering` / `uikit-component-authoring` / `uikit-h5-adaptation` / `uikit-release-build`
 
 ### [ ] D156. 会话列表全量挂载，规划独立的虚拟滚动组件逐步替换

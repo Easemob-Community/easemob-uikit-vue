@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick, onMounted } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { createLogger } from '@easemob-community/uikit-core'
+import { buildVirtualOffsets, findVirtualRange, pruneHeightCache } from './virtual-list.utils'
 
 export interface MessageVirtualListProps<T> {
   /** 数据列表 */
@@ -30,211 +32,399 @@ const emit = defineEmits<{
   (e: 'reach-bottom'): void
 }>()
 
-/** 列表容器引用 */
+const logger = createLogger('UIKit:MessageVirtualList')
 const listRef = ref<HTMLElement>()
-
-/** 实际测量的高度缓存 */
-const heightCache = ref<Record<string, number>>({})
-
-/** 同步的滚动位置（避免 useScroll throttle 导致的白屏） */
 const scrollTop = ref(0)
+const viewportHeight = ref(0)
+const arrivedState = ref({ top: true, bottom: false })
+let anchorCandidates: Array<{ key: string, offset: number }> = []
+let anchorActive = false
+let programmaticScrollTop: number | null = null
 
-/** 滚动到达状态 */
-const arrivedState = ref({ top: false, bottom: false })
-
-/** 监听容器滚动事件，同步更新 scrollTop */
-function onScroll(event: Event) {
-  const el = event.target as HTMLElement
-  if (!el) return
-  scrollTop.value = el.scrollTop
-
-  // 更新到达状态
-  const threshold = 2
-  arrivedState.value.top = el.scrollTop <= threshold
-  arrivedState.value.bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - threshold
-
-  emit('scroll', event)
+function releaseAnchor() {
+  anchorActive = false
+  anchorCandidates = []
 }
 
-/** 列表总高度（基于预估） */
-const totalHeight = computed(() => {
-  return props.items.reduce((sum, item) => {
-    const key = String(item[props.keyField])
-    return sum + (heightCache.value[key] || props.estimateHeight)
-  }, 0)
+const heightByKey = new Map<string, number>()
+const heightVersion = ref(0)
+const keys = computed(() => props.items.map(item => String(item[props.keyField])))
+const geometry = computed(() => {
+  void heightVersion.value
+  return buildVirtualOffsets(keys.value, heightByKey, {
+    estimateHeight: props.estimateHeight,
+    gap: props.gap,
+    padding: props.padding,
+  })
 })
-
-/** 计算可见范围索引和 padding —— 合并为单次遍历，避免重复计算 */
-const virtualState = computed(() => {
-  if (!props.items.length || !listRef.value) {
-    return { start: 0, end: 0, paddingTop: 0, paddingBottom: 0 }
-  }
-
-  const scroll = scrollTop.value
-  const containerHeight = listRef.value.clientHeight
-  const buffer = props.buffer
-  let accumulated = 0
-  let start = 0
-  let end = 0
-  let paddingTop = 0
-
-  // 找 startIndex 并计算 paddingTop
-  for (let i = 0; i < props.items.length; i++) {
-    const key = String(props.items[i][props.keyField])
-    const h = heightCache.value[key] || props.estimateHeight
-
-    if (start === 0 && accumulated + h > scroll) {
-      start = Math.max(0, i - buffer)
-      // paddingTop = start 之前所有项的高度和
-      paddingTop = accumulated
-      // 如果 start 因 buffer 回退，需加上回退部分的高度
-      for (let j = i - 1; j >= start; j--) {
-        const bk = String(props.items[j][props.keyField])
-        paddingTop -= heightCache.value[bk] || props.estimateHeight
-      }
-    }
-
-    accumulated += h
-
-    // 找 endIndex
-    if (accumulated >= scroll + containerHeight) {
-      end = Math.min(props.items.length - 1, i + buffer)
-      break
-    }
-    end = i
-  }
-
-  // 如果还没找到 start（scroll 超出总高度），显示最后几项
-  if (start === 0 && accumulated <= scroll) {
-    start = Math.max(0, props.items.length - 1 - buffer)
-    paddingTop = 0
-    for (let i = 0; i < start; i++) {
-      const key = String(props.items[i][props.keyField])
-      paddingTop += heightCache.value[key] || props.estimateHeight
-    }
-    end = props.items.length - 1
-  }
-
-  // 计算 paddingBottom
-  let paddingBottom = 0
-  for (let i = end + 1; i < props.items.length; i++) {
-    const key = String(props.items[i][props.keyField])
-    paddingBottom += heightCache.value[key] || props.estimateHeight
-  }
-
-  return { start, end, paddingTop, paddingBottom }
-})
-
-/** 可见区域的数据 */
+const virtualState = computed(() => findVirtualRange({
+  ...geometry.value,
+  scrollTop: scrollTop.value,
+  viewportHeight: viewportHeight.value,
+  buffer: props.buffer,
+}))
 const visibleItems = computed(() => {
-  if (!props.items.length) return []
   const { start, end } = virtualState.value
-  return props.items.slice(start, end + 1).map((item, index) => ({
+  return props.items.slice(start, end).map((item, index) => ({
     item,
     index: start + index,
   }))
 })
-
-/** 顶部 padding */
 const paddingTop = computed(() => virtualState.value.paddingTop)
-
-/** 底部 padding */
 const paddingBottom = computed(() => virtualState.value.paddingBottom)
 
-/** 监听滚动到顶部/底部 */
+function syncFromDom() {
+  const el = listRef.value
+  if (!el)
+    return
+  scrollTop.value = el.scrollTop
+  viewportHeight.value = el.clientHeight
+  const top = el.scrollTop <= 2
+  const bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 2
+  if (top !== arrivedState.value.top || bottom !== arrivedState.value.bottom)
+    arrivedState.value = { top, bottom }
+}
+
+function writeScrollTop(el: HTMLElement, value: number) {
+  el.scrollTop = value
+  syncFromDom()
+  programmaticScrollTop = el.scrollTop
+}
+
+function onScroll(event: Event) {
+  syncFromDom()
+  const el = listRef.value
+  if (anchorActive && el && (programmaticScrollTop === null || Math.abs(el.scrollTop - programmaticScrollTop) > 1))
+    releaseAnchor()
+  programmaticScrollTop = null
+  emit('scroll', event)
+}
+
 watch(() => arrivedState.value.top, (isTop) => {
-  if (isTop) emit('reach-top')
+  if (isTop)
+    emit('reach-top')
 })
-
 watch(() => arrivedState.value.bottom, (isBottom) => {
-  if (isBottom) emit('reach-bottom')
+  if (isBottom)
+    emit('reach-bottom')
 })
 
-/** 测量实际高度 */
-function measureHeights() {
-  nextTick(() => {
-    if (!listRef.value) return
-    const children = listRef.value.querySelectorAll<HTMLElement>('[data-virtual-index]')
-    children.forEach((el) => {
-      const index = Number(el.dataset.virtualIndex)
-      const item = props.items[index]
-      if (item) {
-        const key = String(item[props.keyField])
-        heightCache.value[key] = el.getBoundingClientRect().height
-      }
+type FrameTask = 'measure' | 'viewport' | 'bottom' | 'index' | 'preserve'
+const frameTasks = new Set<FrameTask>()
+let frameId: number | null = null
+let destroyed = false
+let pendingIntent: 'bottom' | 'index' | 'preserve' | null = null
+let pendingBottom = false
+let pendingIndex: number | null = null
+let pendingPreserve: { scrollTop: number, scrollHeight: number } | null = null
+
+function isAtBottomOrPending() {
+  return pendingIntent ? pendingIntent === 'bottom' : arrivedState.value.bottom
+}
+
+function captureAnchor(items: any[]): boolean {
+  if (!items.length)
+    return false
+  const oldFirstKey = String(items[0][props.keyField])
+  const firstOldIndex = keys.value.indexOf(oldFirstKey)
+  if (anchorActive && firstOldIndex === 0)
+    releaseAnchor()
+  if (anchorCandidates.length > 0 || firstOldIndex === 0)
+    return false
+  const oldKeys = items.map(item => String(item[props.keyField]))
+  const oldGeometry = buildVirtualOffsets(oldKeys, heightByKey, {
+    estimateHeight: props.estimateHeight,
+    gap: props.gap,
+    padding: props.padding,
+  })
+  const range = findVirtualRange({
+    ...oldGeometry,
+    scrollTop: scrollTop.value,
+    viewportHeight: viewportHeight.value,
+    buffer: 0,
+  })
+  const candidateEnd = Math.min(range.end, range.start + 3)
+  for (let index = range.start; index < candidateEnd; index++) {
+    anchorCandidates.push({
+      key: oldKeys[index]!,
+      offset: scrollTop.value - oldGeometry.offsets[index]!,
     })
+  }
+  return anchorCandidates.length > 0
+}
+
+function scheduleFrame(task: FrameTask) {
+  if (destroyed)
+    return
+  frameTasks.add(task)
+  if (frameId !== null)
+    return
+  frameId = requestAnimationFrame(() => {
+    frameId = null
+    if (destroyed)
+      return
+    const tasks = [...frameTasks]
+    frameTasks.clear()
+    for (const task of tasks)
+      runFrameTask(task)
   })
 }
 
-/** 数据变化时测量 */
-watch(() => props.items.length, () => {
-  measureHeights()
-})
+let rowObserver: ResizeObserver | null = null
+let viewportObserver: ResizeObserver | null = null
+const observedRows = new Set<HTMLElement>()
+const pendingMeasureKeys = new Set<string>()
 
-/** 可见项变化时测量 —— 使用 nextTick 合并多次触发 */
-let measureRafId: number | null = null
-watch(visibleItems, () => {
-  if (measureRafId) cancelAnimationFrame(measureRafId)
-  measureRafId = requestAnimationFrame(() => {
-    measureRafId = null
-    measureHeights()
+function warnDuplicateKeys() {
+  if (import.meta.env.DEV && new Set(keys.value).size !== keys.value.length)
+    logger.warn('检测到重复 key，虚拟列表行高和滚动锚点可能失效', { keys: keys.value })
+}
+
+function syncRowObserver() {
+  if (!rowObserver || !listRef.value)
+    return
+  const rows = new Set(listRef.value.querySelectorAll<HTMLElement>('[data-virtual-key]'))
+  for (const row of observedRows) {
+    if (!rows.has(row)) {
+      rowObserver.unobserve(row)
+      observedRows.delete(row)
+    }
+  }
+  for (const row of rows) {
+    if (!observedRows.has(row)) {
+      rowObserver.observe(row)
+      observedRows.add(row)
+    }
+  }
+}
+
+function restoreAnchor(): boolean {
+  const el = listRef.value
+  if (!el)
+    return false
+  for (const candidate of anchorCandidates) {
+    const index = keys.value.indexOf(candidate.key)
+    if (index >= 0) {
+      writeScrollTop(el, geometry.value.offsets[index]! + candidate.offset)
+      return true
+    }
+  }
+  return false
+}
+
+function measureRows() {
+  const shouldFollow = isAtBottomOrPending()
+  let changed = false
+  const rows = listRef.value?.querySelectorAll<HTMLElement>('[data-virtual-key]') || []
+  for (const row of rows) {
+    const key = row.dataset.virtualKey
+    const index = Number(row.dataset.virtualIndex)
+    if (!key || !Number.isInteger(index))
+      continue
+    const gap = index < props.items.length - 1 ? props.gap : 0
+    const previous = heightByKey.get(key)
+    if (previous !== undefined && rowObserver && !pendingMeasureKeys.has(key))
+      continue
+    pendingMeasureKeys.delete(key)
+    const height = row.getBoundingClientRect().height - gap
+    if (previous === undefined || Math.abs(previous - height) > 0.5) {
+      heightByKey.set(key, height)
+      changed = true
+    }
+  }
+  if (changed)
+    heightVersion.value += 1
+  if (pendingIntent)
+    return
+  if (anchorActive && restoreAnchor()) {
+    syncFromDom()
+    return
+  }
+  if (shouldFollow)
+    scrollToBottom()
+}
+
+function measureViewport() {
+  const shouldFollow = isAtBottomOrPending()
+  syncFromDom()
+  if (shouldFollow)
+    scrollToBottom()
+}
+
+function runFrameTask(task: FrameTask) {
+  const el = listRef.value
+  if (!el)
+    return
+  if (task === 'measure') {
+    measureRows()
+    return
+  }
+  if (task === 'viewport') {
+    measureViewport()
+    return
+  }
+  if (task === 'bottom') {
+    if (pendingIntent !== 'bottom' || !pendingBottom)
+      return
+    pendingIntent = null
+    pendingBottom = false
+    writeScrollTop(el, el.scrollHeight)
+    return
+  }
+  if (task === 'index') {
+    if (pendingIntent !== 'index' || pendingIndex === null)
+      return
+    pendingIntent = null
+    const index = pendingIndex
+    pendingIndex = null
+    const target = geometry.value.offsets[index]
+    if (target !== undefined)
+      writeScrollTop(el, target)
+    return
+  }
+  if (pendingIntent === 'preserve' && pendingPreserve) {
+    const previous = pendingPreserve
+    pendingIntent = null
+    pendingPreserve = null
+    const restored = restoreAnchor()
+    anchorActive = restored
+    if (!restored) {
+      writeScrollTop(el, previous.scrollTop + (el.scrollHeight - previous.scrollHeight))
+      anchorCandidates = []
+    }
+    syncFromDom()
+  }
+}
+
+function scrollToBottom() {
+  if (destroyed)
+    return
+  releaseAnchor()
+  pendingIntent = 'bottom'
+  pendingBottom = true
+  pendingIndex = null
+  pendingPreserve = null
+  nextTick(() => {
+    if (pendingIntent === 'bottom' && pendingBottom)
+      scheduleFrame('bottom')
   })
-})
+}
+
+function scrollToIndex(index: number) {
+  if (destroyed)
+    return
+  releaseAnchor()
+  pendingIntent = 'index'
+  pendingIndex = Math.max(0, Math.min(index, props.items.length - 1))
+  pendingBottom = false
+  pendingPreserve = null
+  nextTick(() => {
+    if (pendingIntent === 'index' && pendingIndex !== null)
+      scheduleFrame('index')
+  })
+}
+
+function preserveScrollPosition(prevScrollTop: number, prevScrollHeight: number) {
+  if (pendingIntent === 'bottom' || pendingIntent === 'index')
+    return
+  pendingIntent = 'preserve'
+  pendingPreserve = { scrollTop: prevScrollTop, scrollHeight: prevScrollHeight }
+  pendingBottom = false
+  pendingIndex = null
+  nextTick(() => {
+    if (pendingIntent === 'preserve' && pendingPreserve)
+      scheduleFrame('preserve')
+  })
+}
+
+function cancelPendingBottom() {
+  if (pendingIntent === 'bottom')
+    pendingIntent = null
+  pendingBottom = false
+  releaseAnchor()
+  frameTasks.delete('bottom')
+}
+
+watch(() => props.items, (_, oldItems) => {
+  const newKeys = new Set(keys.value)
+  const disjoint = oldItems.length > 0
+    && !oldItems.some(item => newKeys.has(String(item[props.keyField])))
+  if (!oldItems.length || disjoint)
+    releaseAnchor()
+  const firstOldIndex = oldItems.length ? keys.value.indexOf(String(oldItems[0][props.keyField])) : 0
+  const shouldAnchorTrim = firstOldIndex < 0 && !pendingIntent && !isAtBottomOrPending()
+  const shouldCapture = oldItems.length > 0 && !disjoint
+    && (firstOldIndex >= 0 || shouldAnchorTrim)
+  const captured = shouldCapture ? captureAnchor(oldItems) : false
+  if (captured && shouldAnchorTrim)
+    anchorActive = true
+  pendingMeasureKeys.clear()
+  pruneHeightCache(heightByKey, newKeys)
+  warnDuplicateKeys()
+  heightVersion.value += 1
+  nextTick(() => {
+    if (destroyed)
+      return
+    syncFromDom()
+    syncRowObserver()
+    scheduleFrame('measure')
+  })
+}, { flush: 'sync' })
+
+watch(visibleItems, () => {
+  nextTick(() => {
+    if (destroyed)
+      return
+    syncRowObserver()
+    scheduleFrame('measure')
+  })
+}, { flush: 'post' })
 
 onMounted(() => {
-  measureHeights()
+  const el = listRef.value
+  if (!el)
+    return
+  syncFromDom()
+  warnDuplicateKeys()
+  el.addEventListener('wheel', cancelPendingBottom, { passive: true })
+  el.addEventListener('touchmove', cancelPendingBottom, { passive: true })
+  if (typeof ResizeObserver !== 'undefined') {
+    rowObserver = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const key = (entry.target as HTMLElement).dataset.virtualKey
+        if (key)
+          pendingMeasureKeys.add(key)
+      }
+      scheduleFrame('measure')
+    })
+    viewportObserver = new ResizeObserver(() => scheduleFrame('viewport'))
+    viewportObserver.observe(el)
+    syncRowObserver()
+  }
+  scheduleFrame('measure')
 })
 
-/** 滚动到底部 */
-function scrollToBottom() {
-  nextTick(() => {
-    if (listRef.value) {
-      const target = listRef.value.scrollHeight
-      listRef.value.scrollTop = target
-      // 同步更新内部 scrollTop，避免 throttle 导致白屏
-      scrollTop.value = target
-      arrivedState.value.bottom = true
-      arrivedState.value.top = false
-    }
-  })
-}
-
-/** 滚动到指定索引 */
-function scrollToIndex(index: number) {
-  nextTick(() => {
-    let sum = 0
-    for (let i = 0; i < index && i < props.items.length; i++) {
-      const key = String(props.items[i][props.keyField])
-      sum += heightCache.value[key] || props.estimateHeight
-    }
-    if (listRef.value) {
-      listRef.value.scrollTop = sum
-      // 同步更新内部 scrollTop，避免 throttle 导致白屏
-      scrollTop.value = sum
-      // 更新到达状态
-      const el = listRef.value
-      const threshold = 2
-      arrivedState.value.top = el.scrollTop <= threshold
-      arrivedState.value.bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - threshold
-    }
-  })
-}
-
-/** 保持当前滚动位置（加载历史消息后调用） */
-function preserveScrollPosition(prevScrollTop: number, prevScrollHeight: number) {
-  nextTick(() => {
-    if (!listRef.value) return
-    const newScrollHeight = listRef.value.scrollHeight
-    const newScrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight)
-    listRef.value.scrollTop = newScrollTop
-    scrollTop.value = newScrollTop
-    // 更新到达状态
-    const el = listRef.value
-    const threshold = 2
-    arrivedState.value.top = el.scrollTop <= 0
-    arrivedState.value.bottom = el.scrollTop + el.clientHeight >= el.scrollHeight - threshold
-  })
-}
+onUnmounted(() => {
+  destroyed = true
+  pendingIntent = null
+  pendingBottom = false
+  pendingIndex = null
+  pendingPreserve = null
+  anchorActive = false
+  anchorCandidates = []
+  frameTasks.clear()
+  if (frameId !== null)
+    cancelAnimationFrame(frameId)
+  frameId = null
+  rowObserver?.disconnect()
+  viewportObserver?.disconnect()
+  rowObserver = null
+  viewportObserver = null
+  observedRows.clear()
+  pendingMeasureKeys.clear()
+  listRef.value?.removeEventListener('wheel', cancelPendingBottom)
+  listRef.value?.removeEventListener('touchmove', cancelPendingBottom)
+})
 
 defineExpose({
   scrollToBottom,
@@ -248,7 +438,7 @@ defineExpose({
   <div
     ref="listRef"
     class="message-virtual-list"
-    :style="{ '--vl-gap': `${props.gap}px`, '--vl-padding': `${props.padding}px` }"
+    :style="{ '--vl-gap': `${props.gap}px`, paddingInline: `${props.padding}px` }"
     @scroll="onScroll"
   >
     <div class="message-virtual-list__spacer" :style="{ paddingTop: `${paddingTop}px`, paddingBottom: `${paddingBottom}px` }">
@@ -256,7 +446,9 @@ defineExpose({
         v-for="{ item, index } in visibleItems"
         :key="String(item[keyField])"
         :data-virtual-index="index"
+        :data-virtual-key="String(item[keyField])"
         class="message-virtual-list__item"
+        :class="{ 'message-virtual-list__item--last': index === items.length - 1 }"
       >
         <slot :item="item" :index="index" />
       </div>
@@ -269,7 +461,8 @@ defineExpose({
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: var(--vl-padding, 16px);
+  overflow-anchor: none;
+  overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
 }
 
@@ -280,9 +473,10 @@ defineExpose({
 
 .message-virtual-list__item {
   flex-shrink: 0;
+  padding-bottom: var(--vl-gap, 12px);
 }
 
-.message-virtual-list__item:not(:last-child) {
-  padding-bottom: var(--vl-gap, 12px);
+.message-virtual-list__item--last {
+  padding-bottom: 0;
 }
 </style>
