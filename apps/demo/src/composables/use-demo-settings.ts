@@ -37,6 +37,9 @@ const COLLECT_SDK_LOG_STORAGE_KEY = 'demo-collect-sdk-log'
 const UIKIT_LOG_LEVEL_STORAGE_KEY = 'demo-uikit-log-level'
 const SDK_LOG_LEVEL_STORAGE_KEY = 'demo-sdk-log-level'
 
+/** SDK 初始化配置（appKey / apiUrl / debug）的 localStorage 记忆 key */
+const SDK_INIT_CONFIG_STORAGE_KEY = 'demo-sdk-init-config'
+
 type DemoUikitLogLevel = 'debug' | 'info' | 'warn' | 'error'
 type DemoSdkLogLevel = 'debug' | 'warn' | 'error'
 
@@ -530,9 +533,28 @@ function createDemoSettings() {
   setKeyboardShortcutsEnabled(keyboardShortcutsEnabled.value)
 
   /* ===== SDK 初始化 / 登录配置 ===== */
-  const sdkAppKey = ref('easemob-demo#support-ngi')
-  const sdkApiUrl = ref('')
-  const sdkDebug = ref(false)
+  // 从 localStorage 恢复已保存的 SDK 初始化配置（设置面板「保存配置」按钮写入）
+  const savedSdkInitConfig = (() => {
+    try {
+      const raw = localStorage.getItem(SDK_INIT_CONFIG_STORAGE_KEY)
+      return raw ? JSON.parse(raw) : null
+    }
+    catch {
+      return null
+    }
+  })()
+  const sdkAppKey = ref(savedSdkInitConfig?.appKey || 'easemob-demo#support-ngi')
+  const sdkApiUrl = ref(savedSdkInitConfig?.apiUrl || '')
+  const sdkDebug = ref(savedSdkInitConfig?.debug || false)
+
+  /** 保存 SDK 初始化配置（appKey / apiUrl / debug）到 localStorage，刷新后自动恢复 */
+  function saveSdkInitConfig() {
+    localStorage.setItem(SDK_INIT_CONFIG_STORAGE_KEY, JSON.stringify({
+      appKey: sdkAppKey.value,
+      apiUrl: sdkApiUrl.value,
+      debug: sdkDebug.value,
+    }))
+  }
   const loginUser = ref('hfp')
   const loginPassword = ref('1')
   const loginToken = ref('')
@@ -647,6 +669,7 @@ function createDemoSettings() {
     sdkAppKey,
     sdkApiUrl,
     sdkDebug,
+    saveSdkInitConfig,
     loginUser,
     loginPassword,
     loginToken,

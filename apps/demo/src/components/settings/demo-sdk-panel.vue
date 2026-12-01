@@ -9,6 +9,7 @@
  * （SDK 断开 + 场景 stores / 模块级单例重置）。登出成功后 emit('logout') 由
  * demo-page → app.vue 处理，清空本地登录缓存并回到登录页。
  */
+import { ref } from 'vue'
 import { useClient, useUIKit } from '@easemob-community/uikit-im'
 import { demoPresetUsers, demoSdkVersion, sdkIsHttpDNS, setDemoSdkVersion, setSdkIsHttpDNS, useDemoSettings } from '../../composables/use-demo-settings'
 import type { DemoSdkVersion } from '../../composables/use-demo-settings'
@@ -38,7 +39,20 @@ const coreDependencyVersions: { name: string, version: string }[] = [
 const { client, connected, isLoggedIn, currentUser, sdkClient, init, login } = useClient()
 // UIKit 层完整退出入口（区别于 useClient().logout 的 SDK 层断开）
 const { logout } = useUIKit()
-const { sdkAppKey, sdkApiUrl, sdkDebug, loginUser, loginPassword, loginToken, loginMode, applyPresetUser } = useDemoSettings()
+const { sdkAppKey, sdkApiUrl, sdkDebug, saveSdkInitConfig, loginUser, loginPassword, loginToken, loginMode, applyPresetUser } = useDemoSettings()
+
+/** 「保存配置」瞬时反馈：点击后 2 秒内显示「已保存」 */
+const savedTip = ref(false)
+let savedTipTimer: ReturnType<typeof setTimeout> | undefined
+
+function handleSaveConfig() {
+  saveSdkInitConfig()
+  savedTip.value = true
+  clearTimeout(savedTipTimer)
+  savedTipTimer = setTimeout(() => {
+    savedTip.value = false
+  }, 2000)
+}
 
 function handleInit() {
   init(buildDemoSdkInitConfig({
@@ -160,6 +174,14 @@ async function handleLogout() {
           @click="handleInit"
         >
           {{ client ? '已初始化' : '初始化 SDK' }}
+        </button>
+        <button
+          class="demo-btn"
+          :disabled="!sdkAppKey"
+          title="保存 appKey / apiUrl / debug 到本地，刷新后自动恢复"
+          @click="handleSaveConfig"
+        >
+          {{ savedTip ? '已保存' : '保存配置' }}
         </button>
       </div>
     </div>

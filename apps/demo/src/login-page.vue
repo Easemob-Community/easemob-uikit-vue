@@ -42,6 +42,46 @@ const showPassword = ref(false)
 const loading = ref(false)
 const errorMsg = ref('')
 
+/** 「保存配置」瞬时反馈：点击后 2 秒内显示「已保存」 */
+const savedTip = ref(false)
+let savedTipTimer: ReturnType<typeof setTimeout> | undefined
+
+/** 保存 AppKey 配置（appKey / apiUrl / debug）到 localStorage，并用新配置重新初始化 SDK，确保 appKey 传入正确 */
+async function handleSaveConfig() {
+  errorMsg.value = ''
+  const existing = (() => {
+    try {
+      const raw = localStorage.getItem('uikit_demo_login_config')
+      return raw ? JSON.parse(raw) : {}
+    }
+    catch {
+      return {}
+    }
+  })()
+  localStorage.setItem('uikit_demo_login_config', JSON.stringify({
+    ...existing,
+    appKey: sdkAppKey.value,
+    apiUrl: sdkApiUrl.value,
+    debug: sdkDebug.value,
+  }))
+  try {
+    // 重新初始化：setupAdapter 支持 reinit，保证后续 login 用的是新 appKey
+    await init(buildDemoSdkInitConfig({
+      appKey: sdkAppKey.value,
+      apiUrl: sdkApiUrl.value,
+      debug: sdkDebug.value,
+    }))
+    savedTip.value = true
+    clearTimeout(savedTipTimer)
+    savedTipTimer = setTimeout(() => {
+      savedTip.value = false
+    }, 2000)
+  }
+  catch (err) {
+    errorMsg.value = `初始化失败: ${(err as Error).message}`
+  }
+}
+
 /** 应用预设账号：切到 Token 模式并填入用户 / Token */
 function applyPreset(preset: DemoPresetUser) {
   loginUser.value = preset.user
@@ -153,11 +193,22 @@ async function handleLogin() {
         <!-- AppKey -->
         <div class="login-field">
           <label class="login-label">AppKey</label>
-          <input
-            v-model="sdkAppKey"
-            placeholder="例如: easemob-demo#support-ngi"
-            class="demo-input"
-          >
+          <div class="login-appkey-row">
+            <input
+              v-model="sdkAppKey"
+              placeholder="例如: easemob-demo#support-ngi"
+              class="demo-input"
+            >
+            <button
+              type="button"
+              class="demo-btn"
+              :disabled="!sdkAppKey"
+              title="保存 AppKey / ApiUrl / Debug 到本地，刷新后自动恢复"
+              @click="handleSaveConfig"
+            >
+              {{ savedTip ? '已保存' : '保存' }}
+            </button>
+          </div>
         </div>
 
         <!-- ApiUrl -->
@@ -333,6 +384,21 @@ async function handleLogin() {
 .login-preset-list {
   display: flex;
   gap: 8px;
+}
+
+.login-appkey-row {
+  display: flex;
+  gap: 8px;
+}
+
+.login-appkey-row .demo-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.login-appkey-row .demo-btn {
+  flex-shrink: 0;
+  height: 36px;
 }
 
 .login-error {
