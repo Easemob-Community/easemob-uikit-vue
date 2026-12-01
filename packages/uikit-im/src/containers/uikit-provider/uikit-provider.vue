@@ -4,7 +4,6 @@ import { CONVERSATION_TYPE, createLogger, createUserInfoSubscriptionErrorHandler
 import type { AnimationConfig, CoreUIKitInitConfig, Density, FontSizePreset, NoticeConfig, NotificationChannel, NotificationItem, NotificationTriggerMode, PrimaryColorInput, ThemePreset, UiContact } from '@easemob-community/uikit-core'
 import type { SdkAdapter } from '@easemob-community/uikit-sdk-contract'
 import { EmNotificationContainer, EmToast } from '../../components'
-import { backfillGroupConversationProfiles } from './group-profile-backfill'
 import DownloadGuideHost from '../../modules/chat/download-guide/download-guide-host.vue'
 import {
   type ContactFetchMode,
@@ -13,6 +12,8 @@ import {
   type UIKitFeatures,
   useUIKitProvider,
 } from '../../composables/use-uikit'
+import { markCurrentConversationSynced } from '../../composables/current-conversation-reconciler'
+import { backfillGroupConversationProfiles } from './group-profile-backfill'
 
 const props = withDefaults(defineProps<ProviderProps>(), {
   locale: 'zh-CN',
@@ -303,6 +304,7 @@ function navigateToConversation(item: Omit<NotificationItem, 'id' | 'unreadCount
   if (!cvs)
     return
   ctx.domains.conversation.enter(cvs.id, cvs.type)
+  markCurrentConversationSynced(ctx.stores.conversation, cvs.id)
   // 清除该会话未读数（未读数 > 0 时向服务端清未读，0 时短路）
   void ctx.domains.conversation.sendChannelAck(cvs.id, cvs.type)
 }

@@ -108,13 +108,26 @@ export class ConversationDomain {
   enter(conversationId: string, conversationType: ConversationTypeValue) {
     this.client.chatManager.setCurrentConversation({ conversationId, conversationType })
     this.store.setCurrentConversationId(conversationId)
+    conversationLogger.info('SDK setCurrentConversation 完成', {
+      conversationId,
+      conversationType,
+      sdkCurrentConversation: this.client.chatManager.getCurrentConversation?.(),
+    })
     // 补发该会话尚未回执的接收消息（不阻塞进入会话）
     this.hooks.sendPendingReadReceipts?.(conversationId, conversationType)
   }
 
+  /** 仅清空 SDK 当前浏览态，保留 store 中的会话选择 */
+  clearCurrent() {
+    this.client.chatManager.resetCurrentConversation()
+    conversationLogger.info('SDK resetCurrentConversation 完成', {
+      sdkCurrentConversation: this.client.chatManager.getCurrentConversation?.(),
+    })
+  }
+
   /** 离开当前会话 */
   leave() {
-    this.client.chatManager.resetCurrentConversation()
+    this.clearCurrent()
     this.store.setCurrentConversationId(null)
   }
 
@@ -262,6 +275,13 @@ export class ConversationDomain {
     await this.client.chatManager.clearConversationUnreadMessageCount({
       conversationId,
       conversationType,
+    })
+    conversationLogger.info('清空会话未读完成', {
+      conversationId,
+      conversationType,
+      unreadCount: this.client.chatManager.getConversationList()
+        .find(item => item.conversationId === conversationId)?.unreadCount,
+      sdkCurrentConversation: this.client.chatManager.getCurrentConversation?.(),
     })
   }
 

@@ -171,6 +171,9 @@ export class ConversationDomain {
     this.deps.sendPendingReadReceipts?.(conversationId, conversationType)
   }
 
+  /** 4.x 无 SDK 当前浏览态，无需清理 */
+  clearCurrent() {}
+
   /** 离开当前会话 */
   leave() {
     this.store.setCurrentConversationId(null)

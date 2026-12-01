@@ -1630,3 +1630,12 @@
   - 修复：`packages/uikit-core/src/components/popup/popup.vue` 改为有遮罩时由 overlay 自身 `@click` 发出一次 `update:show(false)` + `close`；无遮罩弹层继续走 `onClickOutside`，两条路径互斥避免双发。
   - 验证：新增 `components/popup/__tests__/popup.test.ts`，先验证 iOS 委托失效场景无法关闭，再确认修复后 iOS/常规路径均只关闭一次；core 与 im 类型检查、构建及 demo 构建通过，移动视口实测联系人详情遮罩可关闭。
   - 关联 skill：`uikit-h5-adaptation` / `uikit-component-authoring`。
+
+
+### [x] D161. 当前会话未读不累加：SDK 当前会话与 UIKit store 漂移
+
+- **现象**：进入会话清零后返回列表，或页面隐藏期间收到新消息，会话未读不累加；登录前写入当前会话、注入模式重登也可能让 SDK 浏览态与 store 漂移。
+- **根因**：websdk5 对 SDK 当前浏览会话的在线消息抑制本地未读，且页面切换不会自动 reset；UIKit 原先只有显式 select/leave 同步 SDK，裸写 store、登录前写入、注入模式重登和页面隐藏均可能漂移。`ConversationDomain.leave()` 同时清 store，不能用于临时隐藏。
+- **修复**：Provider 安装 store→SDK reconciler；readiness 统一为 adapter 已初始化且已登录，ready 失效后使去重记账失效；契约新增可选 `clearCurrent()`（只清 SDK），页面隐藏时清 SDK 浏览态、恢复可见后重新 enter 并直接 markRead，避免 channel ack 节流漏清；通知进入会话后复用同步记账，避免重复 enter。路由卸载 Chat 但保留 store ID 的宿主形态不自动兜底，文档明确要求离开时 leave 或置空。
+- **验证**：登录前/登录后、注入模式重登、返回列表、页面隐藏/恢复、clearCurrent 不改 store 等回归用例已补；IM 35 文件 246 项、websdk5 19 文件 144 项、webim4 15 文件 131 项测试通过；相关 lint、契约/双 adapter/IM 构建、demo 类型检查与构建均通过。
+- **关联 skill**：`uikit-provider-config` / `uikit-store-composable` / `uikit-sdk-adapter-architecture` / `uikit-h5-adaptation`。

@@ -445,7 +445,13 @@ export function createChatHandlers(
     onConversationListUpdate: (payload) => {
       // 过滤聊天室会话（两包同装隔离，同 onSyncDataFinished conversation 分支）
       const items = payload.items.filter(item => item.conversationType !== 'chatRoom')
-      chatLog.info('onConversationListUpdate', { count: items.length, reset: payload.patch.reset, removed: payload.patch.removed.length })
+      chatLog.info('onConversationListUpdate', {
+        count: items.length,
+        reset: payload.patch.reset,
+        removed: payload.patch.removed.length,
+        storeCurrentConversationId: stores.conversation.currentConversationId,
+        sdkCurrentConversation: client.chatManager.getCurrentConversation?.(),
+      })
       logConversationSnapshot(chatLog, 'onConversationListUpdate', items)
       // 诊断：打印 combine/unknown snippet 的 SDK 原始形态（定位合并消息预览空白）
       {
@@ -525,7 +531,14 @@ export function createChatHandlers(
         }
         return
       }
-      chatLog.info('onMessage', { conversationId: sdkMsg.conversationId, from: sdkMsg.from, type: sdkMsg.type })
+      const currentCvsId = stores.conversation.currentConversationId
+      chatLog.info('onMessage', {
+        conversationId: sdkMsg.conversationId,
+        from: sdkMsg.from,
+        type: sdkMsg.type,
+        storeCurrentConversationId: currentCvsId,
+        sdkCurrentConversation: client.chatManager.getCurrentConversation?.(),
+      })
       const uiMsg = toUiMessage(sdkMsg, stores.client.currentUser)
       // 流式丢片补偿：离线/断连期间错过分片后，服务端同步到达的完整消息
       // 覆盖 store 中未完成的流式副本（msgServerId 相同），避免气泡残留半截内容。
@@ -549,7 +562,6 @@ export function createChatHandlers(
 
       // 当前会话收到新消息时自动标记已读，避免刷新/重新同步后服务端未读数再次浮现。
       // 仅在页面可见时标记已读；页面隐藏时用户实际未看到，保持未读。
-      const currentCvsId = stores.conversation.currentConversationId
       const isPageVisible = typeof document === 'undefined' || document.visibilityState === 'visible'
       if (
         currentCvsId

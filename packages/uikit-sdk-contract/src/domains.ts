@@ -2,13 +2,13 @@ import type { ConversationTypeValue } from './constants'
 import type { ContactPage, GroupMemberPage, GroupPage } from './repository'
 import type {
   CreateGroupParams,
+  MessageAttachmentDownloadResult,
+  MultiBodySegmentInput,
   SdkMessage,
   UiContact,
   UiConversation,
   UiGroup,
   UiMessage,
-  MultiBodySegmentInput,
-  MessageAttachmentDownloadResult,
   UserInfo,
   UserInfoAttribute,
   UserInfoAttributeValue,
@@ -76,6 +76,11 @@ export interface SdkMessageDomain {
 export interface SdkConversationDomain {
   enter: (conversationId: string, conversationType: ConversationTypeValue) => void
   leave: () => void
+  /**
+   * 仅清空 SDK 侧“当前浏览会话”，不修改业务 store；用于页面隐藏等临时不可见场景。
+   * Clear only the SDK's active conversation without changing the UI store.
+   */
+  clearCurrent?: () => void
   /** 从本地缓存读取会话列表并写入 store */
   syncLocal: () => UiConversation[]
   /** 主动刷新服务端会话列表，由事件回填 store */

@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { type UIKitStorageType, type UiConversation, createUIKitStorageKey, getStorageBackend } from '@easemob-community/uikit-core'
 import type { MessageInputDraft, MessageInputDraftSnapshot } from '../modules/chat/message-input/input-draft'
 import { cloneMessageInputDraftSnapshot, getDraftSnapshotPreviewUrls } from '../modules/chat/message-input/input-draft'
+import { markCurrentConversationSynced } from './current-conversation-reconciler'
 import { useUIKit } from './use-uikit'
 
 interface DraftCacheEntry extends MessageInputDraft {
@@ -182,11 +183,13 @@ export function useConversation() {
     if (!cvs)
       return
     domains.conversation.enter(id, cvs.type)
+    markCurrentConversationSynced(conversationStore, id)
   }
 
   /** 离开当前会话 */
   function leaveConversation() {
     domains.conversation.leave()
+    markCurrentConversationSynced(conversationStore, null)
   }
 
   /** 首屏同步：读本地缓存 */

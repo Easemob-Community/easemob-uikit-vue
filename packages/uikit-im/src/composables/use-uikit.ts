@@ -1,4 +1,5 @@
-import { type ComputedRef, type InjectionKey, type Ref, computed, inject, provide } from 'vue'
+import { type ComputedRef, type InjectionKey, type Ref, computed, inject, provide, ref, watch } from 'vue'
+import { useDocumentVisibility } from '@vueuse/core'
 import type {
   SdkAdapter,
   SdkCapabilities,
@@ -11,6 +12,7 @@ import type {
 } from '@easemob-community/uikit-sdk-contract'
 import type { CoreConnectionCallbacks, CoreUIKitInitConfig, H5AdaptationConfig, NoticeConfig, UIKitDataSource, UIKitFeatures, useH5Adaptation, useThemeStore } from '@easemob-community/uikit-core'
 import {
+  createLogger,
   useCoreUIKitProvider,
 } from '@easemob-community/uikit-core'
 import { useMessageStore } from '../store/message'
@@ -19,11 +21,14 @@ import { useContactStore } from '../store/contact'
 import { useGroupStore } from '../store/group'
 import type { RootStores } from '../sdk/types'
 import { clearAllDrafts } from './use-conversation'
+import { installCurrentConversationReconciler } from './current-conversation-reconciler'
 import { resetMultiSelectState } from './use-message-actions'
 import { useInvitePersistenceInternal } from './use-invite-persistence'
 
 // 构建期注入：@easemob-community/uikit-im 包版本（vite define，见 vite.config.ts）
 declare const __EASEMOB_UIKIT_VERSION__: string
+
+const conversationSyncLogger = createLogger('ConversationSync')
 
 export type { UIKitDataSource, UIKitFeatures, ContactFetchMode } from '@easemob-community/uikit-core'
 export type { SdkCapabilities, SdkCapabilityFlags, SdkRepositoryOverrides, ContactPage, GroupPage } from '@easemob-community/uikit-core'
@@ -148,6 +153,12 @@ export function useUIKitProvider(
     contact: useContactStore(),
     group: useGroupStore(),
   }
+  const adapterReady = ref(false)
+  const adapterGeneration = ref(0)
+  function markAdapterReady(): void {
+    adapterGeneration.value += 1
+    adapterReady.value = true
+  }
 
   // core provider：承接 adapter 生命周期、core stores/domains、features/dataSource/noticeConfig/h5/theme。
   // autoInit 一律置 false，立即初始化改在下方显式触发。
@@ -163,6 +174,10 @@ export function useUIKitProvider(
     clientVersion: __EASEMOB_UIKIT_VERSION__,
     resolveSdkConfig,
     sceneStores,
+    onAdapterReady: () => {
+      markAdapterReady()
+      return () => {}
+    },
   })
 
   const stores: RootStores = {
@@ -197,11 +212,37 @@ export function useUIKitProvider(
     },
   }
 
+  const pageVisibility = useDocumentVisibility()
+  installCurrentConversationReconciler(stores.conversation, domains, {
+    isSdkReady: () => adapterReady.value && coreCtx.stores.client.isLoggedIn,
+    getSdkGeneration: () => adapterGeneration.value,
+    isPageVisible: () => pageVisibility.value !== 'hidden',
+  })
+  watch(pageVisibility, (next, previous) => {
+    if (next === 'hidden' || previous !== 'hidden')
+      return
+    if (!adapterReady.value || !coreCtx.stores.client.isLoggedIn)
+      return
+    const id = stores.conversation.currentConversationId
+    const conversation = id
+      ? stores.conversation.conversationList.find(item => item.id === id)
+      : undefined
+    if (!id || !conversation || conversation.unreadCount <= 0)
+      return
+    void domains.conversation.markRead(id, conversation.type).catch((err: unknown) => {
+      conversationSyncLogger.warn('恢复可见后清理未读失败:', err)
+    })
+  }, { flush: 'post' })
+
+  async function init(initConfig: CoreUIKitInitConfig): Promise<void> {
+    await coreCtx.init(initConfig)
+  }
+
   // 立即初始化：仅当 auto-init 未关闭且已提供应用身份（appKey 或 appId，语义同 core 的 auto-init）。
   // IM 默认 enableSyncData 由 core setupAdapter 内的 resolveSdkConfig 钩子补齐，
   // 此处与延迟初始化（ctx.init）均传原始 config 即可。
   if (options.autoInit !== false && (config.appKey || config.appId)) {
-    void coreCtx.init(config)
+    void init(config)
   }
 
   async function logout(): Promise<void> {
@@ -227,7 +268,7 @@ export function useUIKitProvider(
     noticeConfig: coreCtx.noticeConfig,
     h5: coreCtx.h5,
     theme: coreCtx.theme,
-    init: coreCtx.init,
+    init,
     login: coreCtx.login,
     logout,
   }

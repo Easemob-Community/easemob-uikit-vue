@@ -31,3 +31,7 @@ store.setAtMe('user-b', true)
 ```
 
 真实业务优先走 `dataSource` 和 SDK 事件管线；直接写入适用于 mock、演示或自定义数据源。
+
+常规页面导航优先使用 `useConversation()` 的 `selectConversation()` / `leaveConversation()`。直接调用 `setCurrentConversationId()` 时，UIKit 会在 SDK 初始化完成、用户已登录且对应该会话进入列表后，自动同步 SDK 的当前会话状态，无需接入方额外调用 SDK 的 set/reset API；`autoInit=false` 下的纯 mock 注入不会触发 SDK 调用。
+
+离开聊天页时必须调用 `leaveConversation()` 或把 `currentConversationId` 置为 `null`，否则新消息可能仍按“正在浏览”处理而不显示未读。页面隐藏时 UIKit 只清 SDK 浏览态并保留 store 选择，恢复可见后重新进入并清理此期间产生的未读；路由卸载聊天页不属于页面隐藏，宿主仍需显式清除当前会话。
