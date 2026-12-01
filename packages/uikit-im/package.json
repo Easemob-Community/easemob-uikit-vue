@@ -38,6 +38,8 @@
   ],
   "sideEffects": [
     "*.css",
+    "./src/utils/logger-binding.ts",
+    "./dist/easemob-uikit-im.js",
     "./dist/websdk5.js",
     "./dist/webim4.js"
   ],
