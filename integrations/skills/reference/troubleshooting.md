@@ -4,23 +4,33 @@
 
 ## 开启与导出（业务方操作）
 
-### 1. 开启持久化
+### 1. 控制台与持久化的关系
 
-```
+控制台输出与 IndexedDB 落库是两条并行通道。未传 `logger` 时，UIKit 的 `info` 及以上日志默认既输出到控制台，也写入 IndexedDB。
+
+- `enabled` 默认 `true`，只控制新日志是否写入 IndexedDB；`false` 不影响控制台，也不清空已有日志。
+- `uikitLevel` 同时控制 UIKit 日志的控制台输出级别与落库级别，默认 `info`。
+- `collectSdkLog` 默认 `false`，用于额外收集 SDK 日志，不是控制台总开关。
+
+### 2. 配置持久化
+
+```vue
 <EmUIKitProvider
   app-key="your-app-key"
   :logger="{
-    enabled: true,        // 日志写入 IndexedDB（默认关闭）
-    collectSdkLog: true,  // 同时收集环信 SDK 日志（见下方限制）
-    uikitLevel: 'info',   // UIKit 侧级别：debug | info | warn | error
-    sdkLevel: 'debug',    // SDK 侧级别：debug | warn | error（无 info）
+    enabled: true,        // 日志写入 IndexedDB（默认 true）
+    collectSdkLog: true,  // 同时收集环信 SDK 日志（默认 false，见下方限制）
+    uikitLevel: 'info',   // UIKit 控制台与落库级别：debug | info | warn | error
+    sdkLevel: 'debug',    // SDK 落库级别：debug | warn | error（无 info，默认 warn）
     maxEntries: 5000,
     retentionDays: 7,
   }"
 >
 ```
 
-### 2. 提供下载入口
+生产建议 `uikitLevel: 'info'`、`sdkLevel: 'warn'`，仅排查时临时调整为 `debug`。
+
+### 3. 提供下载入口
 
 `@easemob-community/uikit-im` 导出了 `exportPersistedLogs()`（返回导出的条数），业务方自行接一个按钮/调试面板：
 
@@ -33,7 +43,19 @@ async function downloadLogs() {
 }
 ```
 
-> 复现路径越短日志越干净：建议复现前先清理（重新登录或清站点数据），复现后立即导出。
+日志先进入内存缓冲，再按条数或约 2 秒定时批量落库；复现结束后稍等约 2 秒再导出，避免遗漏最后的缓冲日志。
+
+### 4. 按需清理
+
+```ts
+import { clearPersistedLogs } from '@easemob-community/uikit-im'
+
+await clearPersistedLogs()
+```
+
+`clearPersistedLogs()` 清空已持久化日志和当前内存缓冲；重新登录不会清空日志。`enabled: false` 只停止新增写入，如需删除历史日志仍需显式清理。
+
+> 复现路径越短日志越干净：建议复现前清理旧日志，复现结束后稍等约 2 秒再导出。
 
 ## 日志格式约定（AI 解析依据）
 
@@ -103,4 +125,4 @@ const LOG_LINE_RE = /^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\] \[(\w+)\]
 - ❌ 只看 ERROR 忽略 WARN——UIKit 大量失败只打 WARN（如回执发送失败）。
 - ❌ 把 sdk 源为空当成配置没生效——webim4 适配下 sdk 源本就不收集。
 - ❌ 忽略 `MessageDomain` / `Conversation` 这类裸名 ns——websdk5 域层不带 `UIKit:` 前缀。
-- ❌ 拿未开 `enabled: true` 的会话日志来分析——console 里能看到的日志不等于已持久化，必须以导出文件为准。
+- ❌ 只凭 console 截图下结论——`enabled` 默认虽为 `true`，但级别过滤、缓冲未落库或 IndexedDB 不可用都可能造成差异，必须以导出文件为准。
