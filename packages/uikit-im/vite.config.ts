@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { defineConfig } from 'vite'
@@ -16,6 +16,19 @@ const uikitVersion = getUIKitVersion()
 // histoire（story:dev/story:build）会合并本配置；其虚拟入口 bundle-main/bundle-sandbox
 // 若经 dts 插件处理会在 dist 残留 bundle-*.d.ts，故 histoire 运行时不挂 dts。
 const isHistoire = process.argv.some(arg => arg.includes('histoire'))
+
+export function createThemeTypesPlugin({
+  sourceDir = resolve(__dirname, 'src/theme'),
+  outDir = resolve(__dirname, 'dist/theme'),
+} = {}) {
+  return {
+    name: 'copy-theme-types',
+    closeBundle() {
+      mkdirSync(outDir, { recursive: true })
+      copyFileSync(resolve(sourceDir, 'index.d.ts'), resolve(outDir, 'index.d.ts'))
+    },
+  }
+}
 
 export default defineConfig({
   define: {
@@ -45,7 +58,7 @@ export default defineConfig({
           '@easemob-community/uikit-sdk-contract',
           '@easemob-community/uikit-sdk-websdk5',
         ],
-      })]
+      }), createThemeTypesPlugin()]
       : []),
   ],
   build: {

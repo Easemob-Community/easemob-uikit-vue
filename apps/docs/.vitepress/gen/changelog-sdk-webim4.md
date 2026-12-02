@@ -1,3 +1,18 @@
+## @easemob-community/uikit-sdk-webim4 1.6.0-beta.1 (2026-12-02)
+
+
+### 新增
+
+- **提及协议映射**：与 websdk5 对齐 `@所有人` 和 `em_at_mentions` 的接收及持久化记录转换，保留提及展示名与用户 ID 的对应关系。
+- **当前会话清理能力**：实现可选 `clearCurrent`，页面隐藏时仅清 SDK 当前浏览会话，保留 UIKit store 选择供恢复可见后重新进入。
+
+### 修复
+
+- **历史消息提交边界**：`fetchHistory` 支持并透传 `shouldCommit`，失效请求不写入 store 或持久化，避免 Provider 卸载、登出后的旧响应污染新会话。
+- **群成员角色与资料**：分页重查保留已同步管理员并按群详情校正 owner；群信息变更同步会话名称和头像，与 websdk5 的群会话资料补全行为对齐。
+
+---
+
 ## @easemob-community/uikit-sdk-webim4 1.5.0 (2026-11-26)
 
 

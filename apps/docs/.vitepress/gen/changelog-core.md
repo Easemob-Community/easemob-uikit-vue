@@ -1,3 +1,18 @@
+## @easemob-community/uikit-core 2.15.0-beta.1 (2026-12-02)
+
+
+### 新增
+
+- **下载拦截引导组件**：新增 `EmDownloadGuideDialog`，默认提供一行说明与复制链接按钮，打开时自动复制下载地址并支持插槽替换；`DownloadBlockedError` 携带 URL、文件名和环境信息，环境检测新增企业微信标识。
+- **图片预览下载策略**：`EmImageViewer` 新增 `downloadBlocked` prop，可在内置引导弹层与既有 toast 提示之间选择。
+
+### 修复
+
+- **H5 下拉刷新**：完善触顶重新武装、横纵向判定、多指与 `touchcancel` 取消、刷新中新手势、target 切换、rAF 距离发布及连续下拉，避免加载补偿后无法再次翻页或误拦截原生滚动。
+- **iOS 弹窗遮罩**：有遮罩时由遮罩自身处理关闭点击，避免动态 Teleport 的 window 点击委托在 iOS 不触发，同时保持桌面端关闭事件不重复。
+
+---
+
 ## @easemob-community/uikit-core 2.14.0 (2026-11-26)
 
 

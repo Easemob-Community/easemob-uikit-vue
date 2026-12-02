@@ -31,7 +31,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { assertReleaseVersion, parseReleaseChannel } from './release-channel.mjs'
+import { assertReleaseVersion, parseReleaseChannel, waitForDistTag } from './release-channel.mjs'
 import { assertCleanReleaseWorktree } from './tag-uikit-release.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -213,9 +213,18 @@ try {
 
     if (isPublish) {
       run('npm', ['publish', tgzPath, '--access', 'public', '--registry', NPM_REGISTRY, '--tag', releaseChannel])
-      const published = runCapture('npm', ['view', `${p.name}@${releaseChannel}`, 'version', '--registry', NPM_REGISTRY])
-      if (published.status !== 0 || published.stdout.trim() !== p.version)
-        fail(`${p.name}@${p.version} 发布后未正确指向 ${releaseChannel} 通道；请执行 npm dist-tag ls ${p.name} --registry ${NPM_REGISTRY} 核对`)
+      const published = waitForDistTag({
+        expectedVersion: p.version,
+        readVersion: () => {
+          const result = runCapture('npm', ['view', `${p.name}@${releaseChannel}`, 'version', '--registry', NPM_REGISTRY])
+          return result.status === 0 ? result.stdout.trim() : ''
+        },
+        sleep: () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000),
+        maxAttempts: 60,
+        onRetry: attempt => console.log(`[publish] … npm 元数据尚未指向 ${p.version}，5 秒后重试（${attempt}/59）`),
+      })
+      if (!published)
+        fail(`${p.name}@${p.version} 发布后等待 5 分钟仍未正确指向 ${releaseChannel} 通道；请勿重复上传，执行 npm dist-tag ls ${p.name} --registry ${NPM_REGISTRY} 核对`)
       console.log(`[publish] ✓ ${p.name}@${releaseChannel} 已指向 ${p.version}`)
       if (p.short === 'im') {
         const tagResult = spawnSync('node', ['scripts/tag-uikit-release.mjs', p.version, imReleaseCommit, '--push'], { cwd: ROOT, stdio: 'inherit', shell: false })

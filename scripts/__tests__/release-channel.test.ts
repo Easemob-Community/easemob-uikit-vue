@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import * as releaseChannel from '../release-channel.mjs'
 import {
   SEMVER_SOURCE,
   assertReleaseVersion,
@@ -17,6 +18,38 @@ describe('parseReleaseChannel', () => {
     expect(() => parseReleaseChannel(['--channel', 'next'])).toThrow(/latest.*beta|beta.*latest/)
     expect(() => parseReleaseChannel(['--channel'])).toThrow(/--channel/)
     expect(() => parseReleaseChannel(['--channel', '--publish'])).toThrow(/--channel/)
+  })
+})
+
+describe('waitForDistTag', () => {
+  it('npm 元数据延迟时重试到目标版本可见', () => {
+    expect(releaseChannel.waitForDistTag).toBeTypeOf('function')
+    const versions = ['1.0.0', '1.0.0', '1.1.0-beta.1']
+    const readVersion = vi.fn(() => versions.shift() ?? '')
+    const sleep = vi.fn()
+
+    expect(releaseChannel.waitForDistTag({
+      expectedVersion: '1.1.0-beta.1',
+      readVersion,
+      sleep,
+      maxAttempts: 4,
+    })).toBe(true)
+    expect(readVersion).toHaveBeenCalledTimes(3)
+    expect(sleep).toHaveBeenCalledTimes(2)
+  })
+
+  it('超过重试次数后返回失败且不额外等待', () => {
+    const readVersion = vi.fn(() => '1.0.0')
+    const sleep = vi.fn()
+
+    expect(releaseChannel.waitForDistTag({
+      expectedVersion: '1.1.0-beta.1',
+      readVersion,
+      sleep,
+      maxAttempts: 3,
+    })).toBe(false)
+    expect(readVersion).toHaveBeenCalledTimes(3)
+    expect(sleep).toHaveBeenCalledTimes(2)
   })
 })
 

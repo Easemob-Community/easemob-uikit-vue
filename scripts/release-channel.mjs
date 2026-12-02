@@ -70,6 +70,18 @@ export function parseReleaseChannel(args) {
   return channel
 }
 
+export function waitForDistTag({ expectedVersion, readVersion, sleep, maxAttempts = 12, onRetry }) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    if (readVersion() === expectedVersion)
+      return true
+    if (attempt < maxAttempts) {
+      onRetry?.(attempt)
+      sleep()
+    }
+  }
+  return false
+}
+
 export function assertReleaseVersion({ packageName, version, channel }) {
   const valid = channel === 'latest' ? STABLE_RE.test(version) : BETA_RE.test(version)
   if (valid)
