@@ -71,6 +71,28 @@
 - **边界**：首轮仍需 `会话数/20` 次请求；若还要再降，可评估改用 `getConversationListByRemindType` 只拉非默认项（需先确认服务端语义与 DURATION/INTERVAL 规则覆盖）。
 - **关联 skill**：`uikit-log-analysis` / `uikit-sdk-adapter-architecture`
 
+### [ ] D162. H5 下拉历史修复待企业微信真机验收，并保留复审遗留项
+
+- **已实施（2026-12-01）**：`usePullRefresh` 改为实时顶部判定、手势中重武装、方向锁、受控非 passive 拦截与 rAF 收尾；消息列表增加独立点击加载及 i18n；历史请求按 Domain 去重、同会话异 cursor 串行，logout 通过 epoch + `shouldCommit` 阻断旧请求写 store/持久化并清空全量游标。独立审查发现的单长 move、多指 touchstart、刷新中二次 end/cancel、Domain 晚到回写均已补测试修复。
+- **自动验证**：手势 19 项、历史协调 10 项、message-list 模式 10 项、Provider 生命周期 8 项通过；im 全量 37 文件 262/262；双 adapter 相关 18/11 项通过；`uikit-im` 类型检查 0 错误，contract/core/im/demo 构建通过。除 `message-list.vue` 的存量 import/order、import/no-duplicates、hex 大小写和 `message-list-mode.test.ts` 两处存量 no-use-before-define 外，本次改动文件 lint 干净。产物 `apps/demo/dist`。
+- **复审（2026-12-01，独立 agent）结论**：主链路修法合理——实时 `scrollTop` 取代节流快照、起始不在顶部也跟踪并在触顶时以当前触点重武装、只在纵向向下且到顶时 `preventDefault`、rAF 只发布渲染值而 `touchend` 读同步距离；点击兜底不污染 `historyTipState` / `#history-tip` 契约；请求协调的 Domain 作用域去重、同会话串行、epoch 失效与 adapter 提交边界（store + 持久化 + 群已读补全）均成立。**无阻塞级问题**。后续 P1/P2 处理结果见下。
+- **复审 P1/P2 处理（2026-12-01，代码与自动测试已完成）**：
+  1. loading 反馈统一由当前可见入口承担，按钮、手势指示器与 history-tip 不再重复；透明文字按钮和 44px 伪元素热区保留。
+  2. `onRefresh` 异常已捕获并记录；回零后同指可重新下拉；连续两页、非顶部不拦截、45° 纵向锁均有测试。
+  3. 失效请求对调用方返回 `undefined`，组件早退，不误判「没有更多」；`MessageHistoryResult` 已公共导出，自定义 adapter 的 `shouldCommit` 责任已写入 JSDoc。
+  4. 请求协调改为 Domain + Provider context 分桶：同 Provider 内去重和串行，scope dispose 只失效本 Provider，logout 全局失效；共享 adapter 的不同 Provider 已验证互不误清。`adapterReady` 访问守卫保留，因为未初始化 Domain 会抛错且此时不可能已有请求。
+  5. 自定义 `#history-tip` 失败→重试→末页序列、settle 后原 cursor 重请求已覆盖；测试残留 scroll 事件已删除。位置参数契约保持不变，未扩大为 options 对象或状态机重写。
+- **待真机验收**：企业微信 WKWebView 连续拉完 64 条、60px 再次下拉、点击兜底、会话列表回归；另加**低端 Android 滚动基线**（非 passive `touchmove` 挂在消息列表上会关闭滚动快路径，是本次唯一有全局代价的设计）。未完成前不得关闭本条。
+- **关联**：[H5-PULL-REFRESH-FIX-PLAN.md](docs/H5-PULL-REFRESH-FIX-PLAN.md)。
+- **关联 skill**：`uikit-h5-adaptation` / `uikit-sdk-adapter-architecture` / `uikit-component-authoring`
+
+### [ ] D163. 群缓存缺失时 `fetchGroupMembers` 的 owner 校正不会生效
+
+- **现象**：直接拉取尚未进入群缓存的群成员列表时，即使群详情请求成功返回 owner，成员角色仍可能保持 `member`，影响群主展示与管理权限判断。
+- **证据**：双 adapter `domain/group-domain.ts` 在缓存缺 owner 时调用 `fetchGroupInfo` 后重新读取 `getGroupById()?.owner`；但 `fetchGroupInfo` 只走 `updateGroup`，内部 store（websdk5 `adapter/internal-stores/group.ts:68`，webim4 同构）对不存在的群直接返回，不插入记录。现有测试预先 `setList`，未覆盖缓存完全缺失路径。该问题由 H5 修复最终独立审查发现，与 D162 无因果关系，未混入本批修复。
+- **建议修法**：保留 `fetchGroupInfo` 返回值并用其 owner 完成校正，或让详情成功路径通过 `addGroup` 插入/更新缓存；双 adapter 同步修改，并增加从不调用 `setList` 的回归测试。
+- **关联 skill**：`uikit-contact-group-capabilities` / `uikit-sdk-adapter-architecture`
+
 ### [ ] D160. 单会话满 300 条后 prepend 历史被整体裁剪，游标前进但界面无新内容
 
 - **现象**：消息数达到 `maxMessageCount`（默认 300）后继续触顶加载，更老的一页历史合并排序后经 `slice(-maxMessageCount)` 被整体裁掉；界面仍显示原 300 条，历史游标却已前进，`hasMoreHistory` 可能继续为 true，反复触顶产生无可见结果的请求。
@@ -123,6 +145,7 @@
 - **现象**：`addGroupAdmin()` 成功后重新调用 `fetchGroupMembers()`，业务读取 `result.list` 仍看到目标成员为 `member`，但 store 中已合并为 `admin`。
 - **证据**：websdk5 / webim4 的 `GroupDomain.fetchGroupMembers()` 均在 `setGroupMembers` 与首屏 `syncGroupAdmins` 后返回 SDK 原始 `members` 局部数组，未读取合并后的缓存；adapter 内置 store 的首屏覆盖与分页追加还会先把已缓存 `admin` 冲回 `member`。
 - **修复**：已于 2026-11-10 修复。双 adapter 的内部 store 补齐 `getGroupMembers()` 并在写入时保留已缓存管理员角色，Domain 按 `userId` 将缓存角色合并到当前 SDK 页后返回；公开 `GroupMemberPage` 签名、当前页成员顺序和分页元数据不变，不新增 SDK 请求。新增双端 `domain/__tests__/group-members.test.ts`，使用真实内部 store 覆盖 `addGroupAdmin → 首页重查`、游标追加及不混入其他分页缓存，均已验证 RED → GREEN。
+- **复发复核与追加修复（2026-12-01）**：用户导出日志确认 21+ 人场景反复请求成员首页且均 HTTP 200，但日志无响应 body；截图直接显示 20 条、`hasMore=true`、`cursor=undefined`。根因是 websdk 5.2.1 的 `normalizeGroupMemberListResult` 未透传服务端 cursor，且仅用 `count >= pageSize` 推导 hasMore；SDK 归一化现保留空/非空 cursor，有 cursor 时以其判断 hasMore，并补 REST/manager 回归及 E2E 强断言。角色侧新增 21 人（首页 20 条原始 member）双 adapter 回归，确认 admin 合并有效、owner 在详情未缓存时仍为 member；Domain 现复用去重后的群详情请求补齐 owner 并校正缓存，im store 在详情晚到时同步新旧群主且不影响 admin，管理员同步失败增加带 groupId 的 warn。公开签名与分页返回结构不变；owner 缺失时允许新增一次去重详情请求，替代上轮“不新增请求”的局部约束。
 - **关联 skill**：`uikit-sdk-adapter-architecture` / `uikit-contact-group-capabilities`
 
 ### [ ] D133. 存量业务弹窗（14 个）自绘壳未收敛到升级后的 `EmModal` / `EmContactTransferModal`

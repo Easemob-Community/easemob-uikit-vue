@@ -4,13 +4,18 @@ import { useUIKit } from './use-uikit'
 // 游标存储抽为独立模块：message store 的会话淘汰需直接清游标，
 // 经 use-message-history 引用会形成 store → composable → use-uikit → store 循环
 import { clearHistoryCursor, getHistoryCursor, setHistoryCursor } from './message-history-cursor'
+import { requestMessageHistory } from './message-history-requests'
+
+export type { MessageHistoryResult } from './message-history-requests'
 
 export function useMessageHistory() {
-  const { domains, stores } = useUIKit()
+  const context = useUIKit()
+  const { domains, stores } = context
   const conversationStore = stores.conversation
   const messageStore = stores.message
 
   const loading = ref(false)
+  let pendingRequests = 0
 
   const messages = computed(() => {
     const cvsId = conversationStore.currentConversationId
@@ -27,21 +32,33 @@ export function useMessageHistory() {
 
     const cached = getHistoryCursor(cvs.id)
     const actualCursor = cursor ?? cached.cursor
-
-    loading.value = true
-    try {
-      const result = await domains.message.fetchHistory(cvs.id, cvs.type, actualCursor)
-      const newCursor = result.cursor || ''
-      const isLast = !result.hasMore
-      setHistoryCursor(cvs.id, newCursor, isLast)
+    const domain = domains.message
+    const request = requestMessageHistory(domain, context, cvs.id, cvs.type, actualCursor, async (shouldCommit) => {
+      const result = await domain.fetchHistory(cvs.id, cvs.type, actualCursor, undefined, shouldCommit)
       return {
         messages: result.list,
-        cursor: newCursor,
-        isLast,
+        cursor: result.cursor || '',
+        isLast: !result.hasMore,
       }
+    })
+
+    pendingRequests += 1
+    loading.value = true
+    try {
+      const result = await request.promise
+      if (!request.isCurrent())
+        return undefined
+      setHistoryCursor(cvs.id, result.cursor, result.isLast)
+      return result
+    }
+    catch (error) {
+      if (!request.isCurrent())
+        return undefined
+      throw error
     }
     finally {
-      loading.value = false
+      pendingRequests -= 1
+      loading.value = pendingRequests > 0
     }
   }
 

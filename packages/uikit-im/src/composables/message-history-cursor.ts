@@ -14,3 +14,7 @@ export function setHistoryCursor(conversationId: string, cursor: string, isLast:
 export function clearHistoryCursor(conversationId: string) {
   delete historyCursorMap.value[conversationId]
 }
+
+export function clearAllHistoryCursors() {
+  historyCursorMap.value = {}
+}

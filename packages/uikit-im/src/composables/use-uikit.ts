@@ -1,4 +1,4 @@
-import { type ComputedRef, type InjectionKey, type Ref, computed, inject, provide, ref, watch } from 'vue'
+import { type ComputedRef, type InjectionKey, type Ref, computed, inject, onScopeDispose, provide, ref, watch } from 'vue'
 import { useDocumentVisibility } from '@vueuse/core'
 import type {
   SdkAdapter,
@@ -21,6 +21,8 @@ import { useContactStore } from '../store/contact'
 import { useGroupStore } from '../store/group'
 import type { RootStores } from '../sdk/types'
 import { clearAllDrafts } from './use-conversation'
+import { clearMessageHistoryRequests } from './message-history-requests'
+import { clearAllHistoryCursors } from './message-history-cursor'
 import { installCurrentConversationReconciler } from './current-conversation-reconciler'
 import { resetMultiSelectState } from './use-message-actions'
 import { useInvitePersistenceInternal } from './use-invite-persistence'
@@ -246,6 +248,9 @@ export function useUIKitProvider(
   }
 
   async function logout(): Promise<void> {
+    if (adapterReady.value)
+      clearMessageHistoryRequests(domains.message)
+    clearAllHistoryCursors()
     // core 侧：SDK 登出 + 事件 dispose + client/presence/userInfo store 清理
     await coreCtx.logout()
     // 场景侧：会话/消息/联系人/群组 store 清理
@@ -274,6 +279,11 @@ export function useUIKitProvider(
   }
 
   provide(UIKIT_CONTEXT_KEY, ctx)
+
+  onScopeDispose(() => {
+    if (adapterReady.value)
+      clearMessageHistoryRequests(domains.message, ctx)
+  })
 
   // 好友申请/群邀请本地持久化：按登录用户 + appKey 隔离，仅保留 pending 状态
   // 与 address-book-container / contact-notice-list 中显式调用的 useInvitePersistence 共用同一 storage key，

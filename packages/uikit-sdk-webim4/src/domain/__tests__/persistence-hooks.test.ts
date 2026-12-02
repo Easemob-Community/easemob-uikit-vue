@@ -174,6 +174,70 @@ describe('messageDomain 旁路持久化钩子（persistence）', () => {
     expect(records.map(r => r.msgServerId)).toEqual(['srv-sdk', 'srv-sdk-2'])
   })
 
+  it('sdk 历史请求失效时不写消息或持久化', async () => {
+    const client = makeMessageClient()
+    ;(client.connection?.getHistoryMessages as ReturnType<typeof vi.fn>).mockResolvedValue({
+      messages: [make4xTextMsg({ id: 'srv-stale' })],
+      cursor: 'cur-stale',
+      isLast: false,
+    })
+    const store = makeMessageStore()
+    const saveMessages = vi.fn()
+    const domain = new MessageDomain(client, store, {
+      messagePersistence: { saveMessages },
+    })
+
+    const result = await Reflect.apply(domain.fetchHistory, domain, [
+      'c1',
+      CONVERSATION_TYPE.SINGLECHAT,
+      undefined,
+      undefined,
+      () => false,
+    ])
+    await flushHooks()
+
+    expect(result.list).toEqual([])
+    expect(store.prependMessages).not.toHaveBeenCalled()
+    expect(saveMessages).not.toHaveBeenCalled()
+  })
+
+  it('注入历史请求失效时不写消息', async () => {
+    const client = makeMessageClient()
+    const store = makeMessageStore()
+    const loadMessages = vi.fn().mockResolvedValue({
+      list: [{
+        msgServerId: 'srv-stale-injected',
+        msgLocalId: 'loc-stale-injected',
+        from: PEER,
+        to: SELF,
+        sender: { userId: PEER },
+        conversationId: 'c1',
+        conversationType: CONVERSATION_TYPE.SINGLECHAT,
+        type: MESSAGE_TYPE.TEXT,
+        sendStatus: MESSAGE_STATUS.SENT,
+        ext: {},
+        timestamp: 1700000000000,
+        body: { content: 'stale' },
+      } satisfies SdkMessage],
+      cursor: 'cur-injected',
+      hasMore: true,
+    })
+    const domain = new MessageDomain(client, store, {
+      messageRepository: { loadMessages },
+    })
+
+    const result = await Reflect.apply(domain.fetchHistory, domain, [
+      'c1',
+      CONVERSATION_TYPE.SINGLECHAT,
+      undefined,
+      undefined,
+      () => false,
+    ])
+
+    expect(result.list).toEqual([])
+    expect(store.prependMessages).not.toHaveBeenCalled()
+  })
+
   it('注入 repository 路径（数据来自 DB）不写回', async () => {
     const client = makeMessageClient()
     const store = makeMessageStore()

@@ -8,6 +8,7 @@ import { registerDefaultSdkAdapterFactory, useClient, useClientStore } from '@ea
 import type { UIKitContext } from '../use-uikit'
 import { useConversationStore } from '../../store/conversation'
 import { useUIKitProvider } from '../use-uikit'
+import { useMessageHistory } from '../use-message-history'
 
 const adapterState: { current: SdkAdapter | null } = { current: null }
 registerDefaultSdkAdapterFactory(() => adapterState.current!)
@@ -43,6 +44,8 @@ function createAdapter() {
   })
   const clearCurrent = vi.fn()
   const markRead = vi.fn(async () => {})
+  const fetchHistory = vi.fn()
+  const messageDomain = { fetchHistory }
   const adapter = {
     capabilities: {},
     client: {},
@@ -51,7 +54,7 @@ function createAdapter() {
         throw new Error('adapter 尚未初始化')
       return {
         conversation: { enter, leave, clearCurrent, markRead },
-        message: {},
+        message: messageDomain,
         contact: {},
         group: {},
         presence: {},
@@ -71,13 +74,14 @@ function createAdapter() {
     }),
     subscribe: vi.fn(() => () => {}),
   } as unknown as SdkAdapter
-  return { adapter, enter, leave, clearCurrent, markRead }
+  return { adapter, enter, leave, clearCurrent, markRead, fetchHistory }
 }
 
 function mountProvider(adapter: SdkAdapter, pinia = createPinia(), injected = false) {
   adapterState.current = adapter
   let context!: UIKitContext
   let client!: ReturnType<typeof useClient>
+  let history!: ReturnType<typeof useMessageHistory>
   const app = createApp(defineComponent({
     setup() {
       context = useUIKitProvider({ appKey: 'app-key' }, {
@@ -87,6 +91,7 @@ function mountProvider(adapter: SdkAdapter, pinia = createPinia(), injected = fa
       return () => h(defineComponent({
         setup() {
           client = useClient()
+          history = useMessageHistory()
           return () => null
         },
       }))
@@ -94,7 +99,7 @@ function mountProvider(adapter: SdkAdapter, pinia = createPinia(), injected = fa
   }))
   app.use(pinia)
   app.mount(document.createElement('div'))
-  return { app, context, pinia, client }
+  return { app, context, pinia, client, history }
 }
 
 const mountedApps: Array<ReturnType<typeof createApp>> = []
@@ -224,6 +229,27 @@ describe('uikitProvider 当前会话生命周期', () => {
 
     expect(enter).toHaveBeenCalledTimes(2)
     expect(enter).toHaveBeenLastCalledWith('cvs-1', 'singleChat')
+  })
+
+  it('provider 卸载后本实例的历史请求返回 undefined', async () => {
+    const { adapter, fetchHistory } = createAdapter()
+    let resolveHistory!: (value: { list: any[], cursor: string, hasMore: boolean }) => void
+    fetchHistory.mockImplementation(() => new Promise((resolve) => {
+      resolveHistory = resolve
+    }))
+    const provider = mountProvider(adapter)
+    mountedApps.push(provider.app)
+    await provider.context.init({ appKey: 'app-key' })
+    const conversationStore = useConversationStore(provider.pinia)
+    conversationStore.setConversationList([makeConversation()])
+    conversationStore.setCurrentConversationId('cvs-1')
+    await nextTick()
+
+    const request = provider.history.fetchHistoryMessages()
+    provider.app.unmount()
+    resolveHistory({ list: [], cursor: 'cursor-late', hasMore: true })
+
+    await expect(request).resolves.toBeUndefined()
   })
 
   it('页面隐藏保留 store 选择，恢复可见后重新进入并清理未读', async () => {

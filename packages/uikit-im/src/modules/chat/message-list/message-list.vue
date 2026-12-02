@@ -445,17 +445,12 @@ async function loadMoreHistory() {
   try {
     // fetchHistoryMessages 内部会自动管理 cursor，无需传入
     const result = await fetchHistoryMessages()
-    if (requestGeneration !== historyGeneration)
+    if (requestGeneration !== historyGeneration || !result)
       return
     historyLoadFailed.value = false
-    if (result) {
-      historyCursor.value = result.cursor
-      // SDK 返回 isLast 表示是否为最后一页
-      if (result.isLast || result.messages.length === 0) {
-        hasMoreHistory.value = false
-      }
-    }
-    else {
+    historyCursor.value = result.cursor
+    // SDK 返回 isLast 表示是否为最后一页
+    if (result.isLast || result.messages.length === 0) {
       hasMoreHistory.value = false
     }
   }
@@ -544,6 +539,13 @@ const pullRefreshEnabled = computed(() =>
   && enableLoadHistory.value
   && !enableVirtual.value
   && h5.enablePullRefresh.value,
+)
+const showLoadMoreHistory = computed(() =>
+  historyMode.value === 'pull-down'
+  && enableLoadHistory.value
+  && !enableVirtual.value
+  && hasMoreHistory.value
+  && !historyLoadFailed.value,
 )
 const { isPulling, isRefreshing, pullDistance } = usePullRefresh(listRef, {
   enabled: pullRefreshEnabled,
@@ -888,7 +890,7 @@ const historyTipState = computed<'loading' | 'failed' | 'no-more' | ''>(() => {
   if (historyLoadFailed.value)
     return 'failed'
   if (loadingHistory.value)
-    return pullRefreshEnabled.value ? '' : 'loading'
+    return showLoadMoreHistory.value ? '' : 'loading'
   if (!hasMoreHistory.value)
     return 'no-more'
   return ''
@@ -1055,6 +1057,7 @@ watch(locateRequest, (req) => {
     <div
       v-if="historyMode === 'pull-down' && enableLoadHistory"
       class="message-list__pull-indicator"
+      :class="{ 'is-pulling': isPulling }"
       :style="{ height: `${pullDistance}px` }"
     >
       <span v-if="isRefreshing">{{ t('conversation.loadingMore') }}</span>
@@ -1137,6 +1140,16 @@ watch(locateRequest, (req) => {
         class="message-list__content"
         :style="nativeContentStyle"
       >
+        <div v-if="showLoadMoreHistory" class="message-list__load-more-container">
+          <button
+            type="button"
+            class="message-list__load-more"
+            :disabled="loadingHistory"
+            @click="loadMoreHistory"
+          >
+            {{ loadingHistory && !isRefreshing ? t('conversation.loadingMore') : t('conversation.loadMoreHistory') }}
+          </button>
+        </div>
         <div
           v-for="item in messagesWithDividers"
           :key="item.key"
@@ -1290,6 +1303,10 @@ watch(locateRequest, (req) => {
   font-size: var(--uikit-font-size-12);
 }
 
+.message-list__pull-indicator.is-pulling {
+  transition: none;
+}
+
 /* 历史加载状态提示：作为列表首项随消息流滚动，仅上翻到顶/下拉到底时可见 */
 .message-list__history-tip {
   display: flex;
@@ -1298,6 +1315,46 @@ watch(locateRequest, (req) => {
   padding: 12px;
   color: var(--uikit-text-secondary);
   font-size: var(--uikit-font-size-12);
+}
+
+.message-list__load-more-container {
+  display: flex;
+  justify-content: center;
+  padding: var(--uikit-spacing-3);
+}
+
+.message-list__load-more {
+  position: relative;
+  padding: 0 var(--uikit-spacing-1);
+  border: none;
+  background: transparent;
+  color: var(--uikit-text-secondary);
+  font-family: inherit;
+  font-size: var(--uikit-font-size-12);
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.message-list__load-more::after {
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--uikit-spacing-3)) calc(-1 * var(--uikit-spacing-2));
+}
+
+.message-list__load-more:focus-visible {
+  outline: 2px solid var(--uikit-primary-color);
+  outline-offset: 2px;
+}
+
+.message-list__load-more:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (hover: hover) {
+  .message-list__load-more:hover:not(:disabled) {
+    color: var(--uikit-primary-color);
+  }
 }
 
 /* 历史加载失败重试入口 */

@@ -91,6 +91,7 @@ const messages: LocaleMessages = {
   'conversation.pullRefresh': 'Refreshing...',
   'conversation.searchPlaceholder': 'Search conversations...',
   'conversation.loadingMore': 'Loading more...',
+  'conversation.loadMoreHistory': 'Load earlier messages',
   'conversation.noMoreHistory': 'No more history messages',
   'conversation.loadHistoryFailed': 'Failed to load. Tap to retry',
   'conversation.syncing': 'Syncing conversations...',

@@ -5,6 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import MessageList from './message-list.vue'
 
 const messages = ref<any[]>([])
+const enablePullRefresh = ref(false)
+const pullRefresh = {
+  isPulling: ref(false),
+  isRefreshing: ref(false),
+  pullDistance: ref(0),
+}
+const historyTipStates: string[] = []
 
 vi.mock('@vueuse/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@vueuse/core')>()
@@ -43,11 +50,7 @@ vi.mock('@easemob-community/uikit-core', async (importOriginal) => {
     useLocale: () => ({ t: (key: string) => key }),
     useToast: () => ({ show: vi.fn() }),
     useViewport: () => ({ isMobile: ref(false) }),
-    usePullRefresh: () => ({
-      isPulling: ref(false),
-      isRefreshing: ref(false),
-      pullDistance: ref(0),
-    }),
+    usePullRefresh: () => pullRefresh,
   }
 })
 
@@ -79,23 +82,20 @@ vi.mock('../../../composables/use-group', () => ({
   useGroup: () => ({ fetchGroupMembers: vi.fn() }),
 }))
 
-vi.mock('../../../composables/use-uikit', async () => {
-  const { ref } = await import('vue')
-  return {
-    useUIKit: () => ({
-      h5: { enablePullRefresh: ref(false) },
-      features: { enableUserInfo: false, enablePresence: false },
-      stores: {
-        message: {
-          getGroupMessageReadUsers: () => [],
-          setGroupMessageReadUsers: vi.fn(),
-          updateMessageById: vi.fn(),
-        },
-        group: { getGroupMembers: () => [] },
+vi.mock('../../../composables/use-uikit', () => ({
+  useUIKit: () => ({
+    h5: { enablePullRefresh },
+    features: { enableUserInfo: false, enablePresence: false },
+    stores: {
+      message: {
+        getGroupMessageReadUsers: () => [],
+        setGroupMessageReadUsers: vi.fn(),
+        updateMessageById: vi.fn(),
       },
-    }),
-  }
-})
+      group: { getGroupMembers: () => [] },
+    },
+  }),
+}))
 
 vi.mock('../message-item/message-bubble-wrapper.vue', async () => {
   const { h } = await import('vue')
@@ -201,7 +201,7 @@ async function flushWork() {
   await nextTick()
 }
 
-async function mountMessages(count: number, enableHistory = false) {
+async function mountMessages(count: number, enableHistory = false, historyMode?: 'pull-down' | 'scroll-top', withHistoryTipSlot = false) {
   messages.value = makeMessages(count)
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -212,10 +212,17 @@ async function mountMessages(count: number, enableHistory = false) {
         messageList: {
           showAvatar: false,
           virtualScrollThreshold: 100,
-          loadHistory: { enable: enableHistory },
+          loadHistory: { enable: enableHistory, mode: historyMode },
         },
       },
-    }),
+    }, withHistoryTipSlot
+      ? {
+        'history-tip': ({ state, retry }: { state: string, retry: () => void }) => {
+          historyTipStates.push(state)
+          return h('button', { class: 'custom-history-tip', onClick: retry }, state)
+        },
+      }
+      : undefined),
   })
   app.use(createPinia())
   app.mount(host)
@@ -275,6 +282,11 @@ afterEach(() => {
   app = undefined
   host = undefined
   messages.value = []
+  enablePullRefresh.value = false
+  pullRefresh.isPulling.value = false
+  pullRefresh.isRefreshing.value = false
+  pullRefresh.pullDistance.value = 0
+  historyTipStates.length = 0
   currentConversation.value = { id: 'group-1', type: 'groupChat' }
   fetchHistoryMessages.mockReset()
   vi.unstubAllGlobals()
@@ -381,6 +393,112 @@ describe('message list virtual threshold switching', () => {
     await flushWork()
 
     expect(currentContainer().scrollTop).toBe(500)
+  })
+
+  it('pull-down 且手势关闭时提供独立点击加载并显示请求状态', async () => {
+    fetchHistoryMessages.mockResolvedValue({
+      messages: [makeMessage(-2)],
+      cursor: 'initial-cursor',
+      isLast: false,
+    })
+    await mountMessages(20, true, 'pull-down')
+
+    let resolveHistory!: (value: { messages: any[], cursor: string, isLast: boolean }) => void
+    fetchHistoryMessages.mockClear()
+    fetchHistoryMessages.mockImplementation(() => new Promise((resolve) => {
+      resolveHistory = resolve
+    }))
+    await flushWork()
+    const button = host!.querySelector<HTMLButtonElement>('.message-list__load-more')
+    expect(button).not.toBeNull()
+    expect(button!.classList).not.toContain('message-list__history-tip-chip')
+    expect(host!.querySelector('.message-list__history-tip')).toBeNull()
+
+    button!.click()
+    await flushWork()
+    expect(fetchHistoryMessages).toHaveBeenCalledTimes(1)
+    expect(button!.disabled).toBe(true)
+    expect(button!.textContent).toContain('conversation.loadingMore')
+    expect(host!.querySelector('.message-list__history-tip')).toBeNull()
+
+    resolveHistory({ messages: [makeMessage(-1)], cursor: 'next-cursor', isLast: false })
+    await flushWork()
+    expect(button!.disabled).toBe(false)
+    expect(button!.textContent).toContain('conversation.loadMoreHistory')
+  })
+
+  it('下拉指示器刷新期间按钮不重复显示加载文案', async () => {
+    enablePullRefresh.value = true
+    fetchHistoryMessages.mockResolvedValue({
+      messages: [makeMessage(-2)],
+      cursor: 'initial-cursor',
+      isLast: false,
+    })
+    await mountMessages(20, true, 'pull-down')
+
+    let resolveHistory!: (value: { messages: any[], cursor: string, isLast: boolean }) => void
+    fetchHistoryMessages.mockClear()
+    fetchHistoryMessages.mockImplementation(() => new Promise((resolve) => {
+      resolveHistory = resolve
+    }))
+    const button = host!.querySelector<HTMLButtonElement>('.message-list__load-more')!
+    button.click()
+    await flushWork()
+    pullRefresh.isRefreshing.value = true
+    await flushWork()
+
+    expect(button.disabled).toBe(true)
+    expect(button.textContent).toContain('conversation.loadMoreHistory')
+    expect(button.textContent).not.toContain('conversation.loadingMore')
+
+    pullRefresh.isRefreshing.value = false
+    resolveHistory({ messages: [makeMessage(-1)], cursor: 'next-cursor', isLast: false })
+    await flushWork()
+  })
+
+  it('自定义 history-tip 只接收未被按钮接管的失败和末页状态', async () => {
+    fetchHistoryMessages.mockResolvedValue({
+      messages: [makeMessage(-2)],
+      cursor: 'initial-cursor',
+      isLast: false,
+    })
+    await mountMessages(20, true, 'pull-down', true)
+    fetchHistoryMessages.mockClear()
+    fetchHistoryMessages.mockRejectedValueOnce(new Error('load failed'))
+
+    host!.querySelector<HTMLButtonElement>('.message-list__load-more')!.click()
+    await flushWork()
+    expect(historyTipStates).toEqual(['failed'])
+
+    let resolveHistory!: (value: { messages: any[], cursor: string, isLast: boolean }) => void
+    fetchHistoryMessages.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveHistory = resolve
+    }))
+    host!.querySelector<HTMLButtonElement>('.custom-history-tip')!.click()
+    await flushWork()
+    expect(historyTipStates).toEqual(['failed'])
+
+    resolveHistory({ messages: [makeMessage(-1)], cursor: 'next-cursor', isLast: true })
+    await flushWork()
+    expect(historyTipStates).toEqual(['failed', 'no-more'])
+  })
+
+  it('失效请求返回 undefined 时不关闭后续历史加载', async () => {
+    fetchHistoryMessages.mockResolvedValue({
+      messages: [makeMessage(-2)],
+      cursor: 'initial-cursor',
+      isLast: false,
+    })
+    await mountMessages(20, true, 'pull-down')
+    fetchHistoryMessages.mockClear()
+    fetchHistoryMessages.mockResolvedValue(undefined)
+
+    const button = host!.querySelector<HTMLButtonElement>('.message-list__load-more')!
+    button.click()
+    await flushWork()
+
+    expect(host!.querySelector('.message-list__load-more')).not.toBeNull()
+    expect(host!.querySelector('.message-list__history-tip')).toBeNull()
   })
 
   it('自己发送跨阈值时优先置底', async () => {

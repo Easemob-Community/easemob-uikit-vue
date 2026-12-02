@@ -394,6 +394,7 @@ export class MessageDomain {
     conversationType: ConversationTypeValue,
     cursor?: string,
     pageSize = 20,
+    shouldCommit: () => boolean = () => true,
   ) {
     // 数据入口接管（Phase 3.1）：注入 loadMessages 时走注入实现，不触 SDK；
     // store 写入等副作用与 SDK 默认路径完全对齐（对齐 websdk5 委托语义）。
@@ -404,6 +405,13 @@ export class MessageDomain {
       const injectedMsgs = page.list
         .filter(msg => msg.type !== MESSAGE_TYPE.CMD)
         .map(msg => hydrateUiMessage(msg, this.currentUserId))
+      if (!shouldCommit()) {
+        return {
+          list: [],
+          cursor: page.cursor,
+          hasMore: page.hasMore,
+        }
+      }
       this.store.prependMessages(conversationId, injectedMsgs)
       return {
         list: injectedMsgs,
@@ -441,6 +449,13 @@ export class MessageDomain {
     const uiMsgs = list
       .filter(msg => msg.type !== 'cmd')
       .map(msg => toUiMessage(msg, this.currentUserId))
+    if (!shouldCommit()) {
+      return {
+        list: [],
+        cursor: page.cursor ? String(page.cursor) : undefined,
+        hasMore: page.isLast === false,
+      }
+    }
     this.store.prependMessages(conversationId, uiMsgs)
     // 旁路持久化：漫游历史回流批量落库（仅 SDK 路径；注入 repository 路径数据来自 DB，不写回）
     firePersistenceHook(

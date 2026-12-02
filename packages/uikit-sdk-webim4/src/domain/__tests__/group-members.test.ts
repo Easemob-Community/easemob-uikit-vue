@@ -1,10 +1,11 @@
-import { GROUP_MEMBER_ROLE } from '@easemob-community/uikit-sdk-contract'
+import { GROUP_MEMBER_ROLE, setLogCollector } from '@easemob-community/uikit-sdk-contract'
 import { describe, expect, it, vi } from 'vitest'
 import { createGroupStore } from '../../adapter/internal-stores/group'
 import { GroupDomain } from '../group-domain'
 
 function makeStore() {
   const store = createGroupStore(() => undefined)
+  store.setList([{ groupId: 'g1', groupName: 'Group 1', owner: 'owner' }])
   store.setGroupMembers('g1', [
     { userId: 'owner', role: GROUP_MEMBER_ROLE.OWNER },
     { userId: 'admin-user', role: GROUP_MEMBER_ROLE.MEMBER },
@@ -64,5 +65,77 @@ describe('4.x 群成员分页返回值', () => {
 
     expect(result.list.find(member => member.userId === 'admin-user')?.role).toBe(GROUP_MEMBER_ROLE.ADMIN)
     expect(result.list.map(member => member.userId)).toEqual(['admin-user', 'next-page-user'])
+  })
+
+  it('21 人群原始角色均为 member 时应按详情与管理员列表返回角色并继续翻页', async () => {
+    const store = createGroupStore(() => undefined)
+    store.setList([{ groupId: 'g1', groupName: 'Group 1' }])
+    const rawMembers = Array.from({ length: 20 }, (_, index) => ({
+      userId: index === 0 ? 'owner' : index === 1 ? 'admin-user' : `member-${index}`,
+      role: GROUP_MEMBER_ROLE.MEMBER,
+    }))
+    const client = {
+      connection: {
+        getGroupMembers: vi.fn()
+          .mockResolvedValueOnce({ data: { members: rawMembers, cursor: 'next-cursor' } })
+          .mockResolvedValueOnce({
+            data: {
+              members: [{ userId: 'last-member', role: GROUP_MEMBER_ROLE.MEMBER }],
+              cursor: '',
+            },
+          }),
+        getGroupAdmin: vi.fn().mockResolvedValue({ data: ['admin-user'] }),
+        getGroupInfo: vi.fn().mockResolvedValue({
+          data: [{ id: 'g1', name: 'Group 1', owner: 'owner' }],
+        }),
+      },
+    }
+    const domain = new GroupDomain(client as never, store)
+
+    const firstPage = await domain.fetchGroupMembers('g1', '', 20)
+
+    expect(firstPage.list).toHaveLength(20)
+    expect(firstPage.list.find(member => member.userId === 'owner')?.role).toBe(GROUP_MEMBER_ROLE.OWNER)
+    expect(firstPage.list.find(member => member.userId === 'admin-user')?.role).toBe(GROUP_MEMBER_ROLE.ADMIN)
+    expect(firstPage.cursor).toBe('next-cursor')
+
+    const secondPage = await domain.fetchGroupMembers('g1', firstPage.cursor, 20)
+
+    expect(secondPage.list).toEqual([{ userId: 'last-member', role: GROUP_MEMBER_ROLE.MEMBER }])
+    expect(secondPage.cursor).toBeUndefined()
+    expect(secondPage.hasMore).toBe(false)
+    expect(store.getGroupMembers('g1')).toHaveLength(21)
+    expect(store.getGroupMembers('g1').find(member => member.userId === 'owner')?.role).toBe(GROUP_MEMBER_ROLE.OWNER)
+  })
+
+  it('管理员同步失败应保留成员结果并记录带群 ID 的警告', async () => {
+    const warnings: Array<{ ns: string, args: unknown[] }> = []
+    setLogCollector((entry) => {
+      if (entry.level === 'warn')
+        warnings.push(entry)
+    })
+    const store = createGroupStore(() => undefined)
+    store.setList([{ groupId: 'g1', groupName: 'Group 1', owner: 'owner' }])
+    const client = {
+      connection: {
+        getGroupMembers: vi.fn().mockResolvedValue({
+          data: { members: [{ userId: 'member', role: GROUP_MEMBER_ROLE.MEMBER }] },
+        }),
+        getGroupAdmin: vi.fn().mockRejectedValue(new Error('denied')),
+      },
+    }
+    const domain = new GroupDomain(client as never, store)
+
+    try {
+      const result = await domain.fetchGroupMembers('g1')
+
+      expect(result.list.map(member => member.userId)).toEqual(['member'])
+      expect(warnings).toHaveLength(1)
+      expect(warnings[0].ns).toBe('UIKit:Webim4GroupDomain')
+      expect(warnings[0].args[0]).toMatchObject({ groupId: 'g1' })
+    }
+    finally {
+      setLogCollector(null)
+    }
   })
 })

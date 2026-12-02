@@ -46,7 +46,19 @@ export interface SdkMessageDomain {
   resendMultiBody: (message: SdkMessage) => Promise<SdkMessage>
   /** 按分段顺序下载复合消息中的全部附件 */
   downloadMultiBodyAttachments: (message: SdkMessage) => Promise<readonly MessageAttachmentDownloadResult[]>
-  fetchHistory: (conversationId: string, conversationType: ConversationTypeValue, cursor?: string, pageSize?: number) => Promise<{ list: UiMessage[], cursor?: string, hasMore: boolean }>
+  /**
+   * 拉取历史消息；shouldCommit 返回 false 时返回空列表且不写 store / 持久化。
+   * 自定义 adapter 必须接收并透传 shouldCommit 到提交边界，否则登出或 Provider 卸载后的旧响应仍可能写入数据。
+   * Fetch history; when shouldCommit returns false, return an empty list without committing to store / persistence.
+   * Custom adapters must forward shouldCommit to their commit boundary to prevent stale writes after logout or provider disposal.
+   */
+  fetchHistory: (
+    conversationId: string,
+    conversationType: ConversationTypeValue,
+    cursor?: string,
+    pageSize?: number,
+    shouldCommit?: () => boolean,
+  ) => Promise<{ list: UiMessage[], cursor?: string, hasMore: boolean }>
   recall: (conversationId: string, conversationType: ConversationTypeValue, messageId: string) => Promise<void>
   /**
    * 删除消息：移除当前用户的服务端漫游历史，本账号各端同步生效。

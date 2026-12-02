@@ -201,8 +201,26 @@ export class GroupDomain {
       try {
         await this.syncGroupAdmins(groupId)
       }
-      catch {
+      catch (error) {
         // 管理员列表失败不应阻塞成员列表展示
+        groupDomainLog.warn('fetchGroupMembers 同步管理员失败', { groupId, error })
+      }
+    }
+    if (!this.store.getGroupById(groupId)?.owner) {
+      try {
+        await this.fetchGroupInfo(groupId)
+      }
+      catch (error) {
+        groupDomainLog.warn('fetchGroupMembers 获取群主详情失败', { groupId, error })
+      }
+    }
+    const ownerId = this.store.getGroupById(groupId)?.owner
+    if (ownerId) {
+      for (const member of this.store.getGroupMembers(groupId)) {
+        if (member.userId === ownerId && member.role !== GROUP_MEMBER_ROLE.OWNER)
+          this.store.updateGroupMemberRole(groupId, member.userId, GROUP_MEMBER_ROLE.OWNER)
+        else if (member.userId !== ownerId && member.role === GROUP_MEMBER_ROLE.OWNER)
+          this.store.updateGroupMemberRole(groupId, member.userId, GROUP_MEMBER_ROLE.MEMBER)
       }
     }
     const cachedById = new Map(this.store.getGroupMembers(groupId).map(member => [member.userId, member]))

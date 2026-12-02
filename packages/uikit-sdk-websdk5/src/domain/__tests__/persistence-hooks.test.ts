@@ -130,6 +130,50 @@ describe('messageDomain 旁路持久化（persistence）', () => {
     expect(batch.map((r: SdkMessage) => r.msgServerId)).toEqual(['srv-a', 'srv-b'])
   })
 
+  it('fetchHistory SDK 请求失效时不写消息或持久化', async () => {
+    const client = makeHistoryClient([makeMsg({ msgServerId: 'srv-stale' })])
+    const store = makeStore()
+    const persistence = makePersistence()
+    const domain = new MessageDomain(client, store, { persistence })
+
+    const result = await Reflect.apply(domain.fetchHistory, domain, [
+      'c1',
+      CONVERSATION_TYPE.SINGLECHAT,
+      undefined,
+      undefined,
+      () => false,
+    ])
+    await flushPersist()
+
+    expect(result.list).toEqual([])
+    expect(store.prependMessages).not.toHaveBeenCalled()
+    expect(persistence.saveMessages).not.toHaveBeenCalled()
+  })
+
+  it('fetchHistory 注入请求失效时不写消息', async () => {
+    const client = makeSendClient()
+    const store = makeStore()
+    const loadMessages = vi.fn().mockResolvedValue({
+      list: [makeMsg({ msgServerId: 'srv-stale-injected' })],
+      cursor: 'cur-injected',
+      hasMore: true,
+    })
+    const domain = new MessageDomain(client, store, {
+      messageRepository: { loadMessages },
+    })
+
+    const result = await Reflect.apply(domain.fetchHistory, domain, [
+      'c1',
+      CONVERSATION_TYPE.SINGLECHAT,
+      undefined,
+      undefined,
+      () => false,
+    ])
+
+    expect(result.list).toEqual([])
+    expect(store.prependMessages).not.toHaveBeenCalled()
+  })
+
   it('fetchHistory 注入 loadMessages 路径不写回（数据来自 DB）', async () => {
     const client = makeSendClient()
     const store = makeStore()

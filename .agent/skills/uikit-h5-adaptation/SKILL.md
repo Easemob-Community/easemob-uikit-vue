@@ -137,6 +137,24 @@ H5 不提供复合消息编辑/发送入口；即使 `input.features.multiBody: 
 - 横屏响应式：`h5.viewport` 已包含 width/height，后续可扩展断点。
 - 大图手势缩放、bottom sheet 下滑关闭：未实现，但组件改时不应写死相关样式。
 
+## 9. 下拉刷新实现约束
+
+`usePullRefresh` 统一维护触摸手势，组件不再各自监听 touch 事件。修改其实现或接入新列表时遵守：
+
+- 顶部判定直接读容器实时 `scrollTop <= 1`，不依赖 `useScroll` 的节流 `arrivedState.top`。
+- 起始不在顶部也要跟踪单指手势；原生滚动触顶且手指仍向下时，以当前触点为重零点武装，不能把 touchstart 的一次判定作为整次手势的永久结论。
+- 先经过 8px 启动阈值与纵横方向锁，只在纵向向下、实时到顶时调用 `preventDefault`；`touchmove` 必须显式 `{ passive: false }`，横向/多指/取消路径不拦截原生行为。
+- 最新下拉距离用普通变量同步保存，rAF 只发布渲染值；`touchend` 直接读同步值。`touchcancel`、多指、enabled 关闭、target 变化与卸载统一取消 pending rAF 并复位，防止尾帧回写。
+- 拉动中禁用高度 transition，释放回弹再启用；刷新期间保持阈值高度并忽略新手势。
+- 路径手势必须有独立原生 `<button>` 替代入口及加载禁用态；视觉使用透明轻量文字样式，通过伪元素扩展至少 44px 触摸热区，不把状态胶囊样式复用为常驻按钮；消息列表的点击加载不改变 `historyTipState` / `#history-tip` 既有触发契约。
+- 首屏历史请求按 Domain + Provider context 分桶：同 Provider 内同 key 去重、同会话异 cursor 串行，跨 Provider 不共享 Promise；logout 全局失效并清空全量历史游标，Provider scope dispose 只失效自己的请求，禁止共享 adapter 时一个 Provider 卸载误清其他实例。
+- 历史 `fetchHistory` 的可选 `shouldCommit` 必须贯穿到 Domain 提交边界：失效请求不写消息 store、持久化或群已读补全；`fetchHistoryMessages` 对调用方返回 `undefined`，组件必须早退，不能把空结果解释成「没有更多」。
+- **同一时刻只保留一处 loading 反馈**：手势指示器与点击兜底不得并存相同文案；`historyTipState` 的 loading 门与兜底入口可见条件必须使用同一派生量（如 `showLoadMoreHistory`），不能一个用 `pullRefreshEnabled`、一个用按钮条件。
+- 兜底按钮使用透明文字样式与伪元素热区，不复用 chip；`:focus-visible` 不可省。
+- `onRefresh` 异常必须在 composable 内捕获并记录；`touchend` 监听器是 async 时不能让 rejection 逃逸（会话列表 `refreshConversations` 会抛）。
+- 非 passive `touchmove` 会让该容器失去滚动快路径，消息列表等长列表必须做低端 Android 真机滚动基线，桌面仿真不作为结论。
+- 手势反向回到零点只清距离与 pulling、保留 tracking，同一手指再次向下可重新武装并触发刷新；需覆盖回零再拉与连续两页测试。
+
 ## 硬规则 vs 软约定
 
 **硬规则**

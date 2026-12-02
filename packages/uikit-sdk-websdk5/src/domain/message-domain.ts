@@ -1,4 +1,4 @@
-import type { Message as SdkMessage, MultiBodySegment, VoiceMessageSource, VoiceParams } from 'easemob-websdk'
+import type { MultiBodySegment, Message as SdkMessage, VoiceMessageSource, VoiceParams } from 'easemob-websdk'
 import type { ConversationTypeValue, MessageAttachmentDownloadResult, MessagePersistenceHooks, MessageRepository, MessageStatus, MultiBodySegmentInput, SdkMessage as NeutralSdkMessage, UiMessage } from '@easemob-community/uikit-sdk-contract'
 import { CONVERSATION_TYPE, MESSAGE_STATUS, MESSAGE_TYPE, createLogger, isVoiceBody, normalizeUserId, toMessageRecord } from '@easemob-community/uikit-sdk-contract'
 import type { ManagerHost } from '../client'
@@ -495,6 +495,7 @@ export class MessageDomain {
     conversationType: ConversationTypeValue,
     cursor?: string,
     pageSize = 20,
+    shouldCommit: () => boolean = () => true,
   ) {
     // 数据入口接管（Phase 3.1）：注入 loadMessages 时走注入实现，不触 SDK；
     // store 写入 / 群已读数补全等副作用与 SDK 默认路径完全对齐。
@@ -505,6 +506,13 @@ export class MessageDomain {
       const injectedMsgs = page.list
         .filter(msg => msg.type !== MESSAGE_TYPE.CMD)
         .map(msg => hydrateUiMessage(msg, this.currentUserId))
+      if (!shouldCommit()) {
+        return {
+          list: [],
+          cursor: page.cursor,
+          hasMore: page.hasMore,
+        }
+      }
       this.store.prependMessages(conversationId, injectedMsgs)
       if (conversationType === CONVERSATION_TYPE.GROUPCHAT)
         void this.fillGroupReadCounts(injectedMsgs, conversationId)
@@ -538,6 +546,13 @@ export class MessageDomain {
     // CMD 消息为透传命令，不应上屏渲染；历史消息入口也主动过滤。
     const historyItems = page.items.filter(msg => msg.type !== MESSAGE_TYPE.CMD)
     const uiMsgs = historyItems.map(msg => toUiMessage(msg, this.currentUserId))
+    if (!shouldCommit()) {
+      return {
+        list: [],
+        cursor: page.cursor,
+        hasMore: page.hasMore,
+      }
+    }
     this.store.prependMessages(conversationId, uiMsgs)
 
     // 旁路持久化：仅 SDK 漫游路径批量落库；注入 loadMessages 路径数据来自 DB，不写回

@@ -110,6 +110,14 @@ export const useGroupStore = defineStore('group', () => {
     groupList.value = groupList.value.map(item =>
       item.groupId === groupId ? { ...item, ...patch } : item,
     )
+    if (patch.owner) {
+      groupMembersMap.value[groupId] = (groupMembersMap.value[groupId] || []).map(member => ({
+        ...member,
+        role: member.userId === patch.owner
+          ? GROUP_MEMBER_ROLE.OWNER
+          : member.role === GROUP_MEMBER_ROLE.OWNER ? GROUP_MEMBER_ROLE.MEMBER : member.role,
+      }))
+    }
   }
 
   function incrementMemberCount(groupId: string, delta: number) {

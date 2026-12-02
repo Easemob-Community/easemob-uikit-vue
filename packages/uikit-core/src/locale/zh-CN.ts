@@ -91,6 +91,7 @@ const messages: LocaleMessages = {
   'conversation.pullRefresh': '刷新中...',
   'conversation.searchPlaceholder': '搜索会话...',
   'conversation.loadingMore': '加载中...',
+  'conversation.loadMoreHistory': '加载更早消息',
   'conversation.noMoreHistory': '没有更多历史消息',
   'conversation.loadHistoryFailed': '加载失败，点击重试',
   'conversation.syncing': '正在同步会话...',
