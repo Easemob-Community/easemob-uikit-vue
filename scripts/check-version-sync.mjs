@@ -7,8 +7,8 @@
  *
  * 多包约定（P2 落地，对应 docs/CHATROOM-UIKIT-DESIGN.md「复审修正 6」）：
  * - 版本段标题两种格式并存：
- *   - 裸格式 `## x.y.z (yyyy-mm-dd)`：视为 `@easemob-community/uikit-im` 的历史段（不动）；
- *   - 带包名前缀 `## @easemob/<pkg> x.y.z (yyyy-mm-dd)`：各包新段统一用前缀格式
+ *   - 裸格式 `## x.y.z[-beta.N] (yyyy-mm-dd)`：视为 `@easemob-community/uikit-im` 的历史段（不动）；
+ *   - 带包名前缀 `## @easemob/<pkg> x.y.z[-beta.N] (yyyy-mm-dd)`：各包新段统一用前缀格式
  *     （`@easemob-community/uikit-core` / `@easemob-community/uikit-chatroom`；后续 uikit-im 新段也建议带前缀）。
  * - 各包版本独立推进，「最新段」= 该包在文件中首个匹配段。
  *
@@ -26,6 +26,7 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { SEMVER_SOURCE, compareSemver } from './release-channel.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -49,7 +50,7 @@ const PACKAGES = {
 }
 
 // ---- 解析根 CHANGELOG 全部版本段并按包归类（保持文件出现顺序） ----
-const SECTION_RE = /^## (?:(@[\w./-]+) )?(\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)$/gm
+const SECTION_RE = new RegExp(String.raw`^## (?:(@[\w./-]+) )?(${SEMVER_SOURCE}) \((\d{4}-\d{2}-\d{2})\)$`, 'gim')
 /** @type {Record<string, Array<{ version: string, date: string }>>} */
 const sectionsByPkg = {}
 for (const m of rootChangelog.matchAll(SECTION_RE)) {
@@ -62,7 +63,6 @@ for (const m of rootChangelog.matchAll(SECTION_RE)) {
 }
 
 // ---- 1/2. 逐包校验：package.json version 与最新段一致；段内无重复、semver 降序 ----
-const semverKey = v => v.split('.').map(n => Number(n).toString().padStart(5, '0')).join('.')
 for (const [pkg, pkgPath] of Object.entries(PACKAGES)) {
   const pkgVersion = JSON.parse(readFileSync(join(root, pkgPath), 'utf8')).version
   const sections = sectionsByPkg[pkg] ?? []
@@ -85,7 +85,7 @@ for (const [pkg, pkgPath] of Object.entries(PACKAGES)) {
       fail(`根 CHANGELOG.md 存在重复 ${pkg} 版本段：${s.version}`)
     seen.add(s.version)
   }
-  const sortedDesc = [...seen].sort((a, b) => semverKey(b).localeCompare(semverKey(a)))
+  const sortedDesc = [...seen].sort((a, b) => compareSemver(b, a))
   if (sortedDesc.join(',') !== [...seen].join(','))
     fail(`根 CHANGELOG.md ${pkg} 版本段未按降序排列：${[...seen].join(' → ')}`)
   else
@@ -94,7 +94,7 @@ for (const [pkg, pkgPath] of Object.entries(PACKAGES)) {
 
 // ---- 4. 文档站 changelog 不得再手写版本段 ----
 // （另起非全局正则：复用带 /g 的 SECTION_RE.test 会受 lastIndex 状态影响）
-if (/^## (?:@[\w./-]+ )?\d+\.\d+\.\d+ \(\d{4}-\d{2}-\d{2}\)$/m.test(docsChangelog)) {
+if (new RegExp(String.raw`^## (?:@[\w./-]+ )?${SEMVER_SOURCE} \(\d{4}-\d{2}-\d{2}\)$`, 'im').test(docsChangelog)) {
   fail('apps/docs/guide/changelog.md 仍包含手写版本段，应只保留 @include 引用')
 }
 else {

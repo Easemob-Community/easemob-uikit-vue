@@ -344,7 +344,7 @@ export const useGroupStore = defineStore('group', () => {
     const existing = groupMembersMap.value[groupId] || []
     const existingRoles = new Map(existing.map(m => [m.userId, m.role]))
     const groupOwner = getGroupById(groupId)?.owner
-    groupMembersMap.value[groupId] = members.map((m) => {
+    const merged = members.map((m) => {
       const existingRole = existingRoles.get(m.userId)
       // 以 group.owner 为 owner 角色的唯一权威来源，修正服务端延迟同步导致的角色错乱
       if (groupOwner) {
@@ -361,6 +361,11 @@ export const useGroupStore = defineStore('group', () => {
       }
       return m
     })
+    const incomingIds = new Set(members.map(member => member.userId))
+    const missingAdmins = existing.filter(member =>
+      member.role === GROUP_MEMBER_ROLE.ADMIN && !incomingIds.has(member.userId),
+    )
+    groupMembersMap.value[groupId] = [...merged, ...missingAdmins]
   }
 
   function appendGroupMembers(groupId: string, members: UiGroupMember[]) {

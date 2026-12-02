@@ -9,8 +9,9 @@
   - 类型检查：`pnpm -F @easemob-community/uikit-im exec vue-tsc --noEmit`（0 错误）
   - 构建：`pnpm -F @easemob-community/uikit-im build`（= `vite build && vue-tsc --emitDeclarationOnly`，约 9s）
   - demo 类型检查：`cd apps/demo && pnpm exec vue-tsc --noEmit`
-- **版本号同步**：`packages/uikit-im/package.json` 的 `version` 必须与根 `CHANGELOG.md` 最新版本段一致；发版/改版本号后提交前跑 `pnpm changelog:check`（唯一版本数据源是根 CHANGELOG，文档站 changelog 页通过 tabs 引入按包自动拆分的生成文件，禁止手写版本段）。
+- **版本号同步**：`packages/uikit-im/package.json` 的 `version` 必须与根 `CHANGELOG.md` 最新版本段一致；正式版使用 `x.y.z`，beta 使用 `x.y.z-beta.N`，均按 SemVer 降序。发版/改版本号后提交前跑 `pnpm changelog:check`（唯一版本数据源是根 CHANGELOG，文档站 changelog 页通过 tabs 引入按包自动拆分的生成文件，禁止手写版本段）。
 - **UIKit 发布必须留下真实 Git 标签**：涉及 im 的真实发布要求工作区干净，npm 发布成功后自动创建 `v<im版本>` annotated tag 并推送 origin；dry-run 或非 im 单包发布不打签。推签失败时核对原发布提交后跑 `pnpm release:tag -- <version> <commit> --push` 恢复，禁止把已发布版本擅自绑到新 HEAD。
+- **beta 发布走独立 dist-tag**：`pnpm release:beta` 为 dry-run，`pnpm release:beta:publish` 为真实发布（用户 TTY 2FA）；仅接受 `x.y.z-beta.N` 并显式使用 `npm publish --tag beta`，latest 只接受正式版。多包 beta 保持拓扑序，发布后回读 `@beta` 并确认 `@latest` 未移动；im beta 同样自动创建 `v<im版本>` 标签。
 - 每次 `git commit` 的 message 用**中文**；**不主动 `git push`**，不做其它 git 变更（reset/rebase/force 等），除非用户明确要求，且每次都需再确认。
 - 暂存后确认没混入产物/依赖：`git diff --cached --name-only | grep -E 'dist/|node_modules/|\.tgz$'` 应为空（`dist/` 已 gitignore）。
 - 大改动先写计划、等确认再编码；涉及公开 API（组件名 / props / emits / 导出）改动先说明影响面。

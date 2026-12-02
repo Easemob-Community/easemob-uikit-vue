@@ -220,6 +220,9 @@ export class GroupDomain {
     }
     const ownerId = this.store.getGroupById(groupId)?.owner
     if (ownerId) {
+      if (!this.store.getGroupMembers(groupId).some(member => member.userId === ownerId)) {
+        this.store.appendGroupMembers(groupId, [{ userId: ownerId, role: GROUP_MEMBER_ROLE.OWNER }])
+      }
       for (const member of this.store.getGroupMembers(groupId)) {
         if (member.userId === ownerId && member.role !== GROUP_MEMBER_ROLE.OWNER)
           this.store.updateGroupMemberRole(groupId, member.userId, GROUP_MEMBER_ROLE.OWNER)

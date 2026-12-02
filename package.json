@@ -23,6 +23,8 @@
     "changelog:check": "node scripts/check-version-sync.mjs",
     "release": "node scripts/publish.mjs",
     "release:publish": "node scripts/publish.mjs --publish",
+    "release:beta": "node scripts/publish.mjs --channel beta",
+    "release:beta:publish": "node scripts/publish.mjs --channel beta --publish",
     "release:tag": "node scripts/tag-uikit-release.mjs"
   },
   "devDependencies": {

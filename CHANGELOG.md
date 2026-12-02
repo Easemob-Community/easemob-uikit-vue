@@ -1,5 +1,17 @@
 # Changelog
 
+## @easemob-community/uikit-im 3.14.1-beta.1 (2026-12-02)
+
+### 修复
+
+- **群成员角色保留**：重复首查或刷新群成员时，保留当前返回页中未出现但已同步的管理员，避免普通成员结果被回写为 `member` 后导致管理员从列表消失；现有群主权威校正与分页返回结构保持不变。
+
+## @easemob-community/uikit-sdk-websdk5 1.7.1-beta.1 (2026-12-02)
+
+### 修复
+
+- **群成员分页角色合并**：adapter 内部 store 在重复首查时保留当前页未返回的已同步管理员；权威群主不在 SDK 成员结果中时显式补齐 `owner`，避免 v3 普通成员字符串数组响应覆盖或遗漏 owner/admin 角色。
+
 ## @easemob-community/uikit-im 3.14.0 (2026-11-26)
 
 ### 新增

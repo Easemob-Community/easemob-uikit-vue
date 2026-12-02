@@ -140,12 +140,14 @@
 - **UIKit 侧收口版本**：`contract 1.6.0` / `core 2.14.0` / `websdk5 1.7.0` / `webim4 1.5.0` / `im 3.14.0`。
 - **关联 skill**：`uikit-user-attribute-extraction` / `uikit-provider-config` / `uikit-sdk-adapter-architecture`
 
-### [x] D151. 双 adapter `fetchGroupMembers` 返回管理员角色合并前数组
+### [ ] D151. 双 adapter `fetchGroupMembers` 返回管理员角色合并前数组
 
 - **现象**：`addGroupAdmin()` 成功后重新调用 `fetchGroupMembers()`，业务读取 `result.list` 仍看到目标成员为 `member`，但 store 中已合并为 `admin`。
 - **证据**：websdk5 / webim4 的 `GroupDomain.fetchGroupMembers()` 均在 `setGroupMembers` 与首屏 `syncGroupAdmins` 后返回 SDK 原始 `members` 局部数组，未读取合并后的缓存；adapter 内置 store 的首屏覆盖与分页追加还会先把已缓存 `admin` 冲回 `member`。
 - **修复**：已于 2026-11-10 修复。双 adapter 的内部 store 补齐 `getGroupMembers()` 并在写入时保留已缓存管理员角色，Domain 按 `userId` 将缓存角色合并到当前 SDK 页后返回；公开 `GroupMemberPage` 签名、当前页成员顺序和分页元数据不变，不新增 SDK 请求。新增双端 `domain/__tests__/group-members.test.ts`，使用真实内部 store 覆盖 `addGroupAdmin → 首页重查`、游标追加及不混入其他分页缓存，均已验证 RED → GREEN。
 - **复发复核与追加修复（2026-12-01）**：用户导出日志确认 21+ 人场景反复请求成员首页且均 HTTP 200，但日志无响应 body；截图直接显示 20 条、`hasMore=true`、`cursor=undefined`。根因是 websdk 5.2.1 的 `normalizeGroupMemberListResult` 未透传服务端 cursor，且仅用 `count >= pageSize` 推导 hasMore；SDK 归一化现保留空/非空 cursor，有 cursor 时以其判断 hasMore，并补 REST/manager 回归及 E2E 强断言。角色侧新增 21 人（首页 20 条原始 member）双 adapter 回归，确认 admin 合并有效、owner 在详情未缓存时仍为 member；Domain 现复用去重后的群详情请求补齐 owner 并校正缓存，im store 在详情晚到时同步新旧群主且不影响 admin，管理员同步失败增加带 groupId 的 warn。公开签名与分页返回结构不变；owner 缺失时允许新增一次去重详情请求，替代上轮“不新增请求”的局部约束。
+- **真实协议复核与二次追加修复（2026-12-02）**：真实 22 人群 `331660169117697` 证明上轮只覆盖了「响应带 cursor」的情况，并非完整根因。旧 `pagesize` 请求返回混合角色对象但不返回 cursor，导致第二页重复首页；v3 正确游标协议为 `limit + cursor`，其响应为仅含普通成员的字符串数组，owner/admin 需单独合并。SDK 现按 v3 发送 `limit`，兼容字符串成员并以 `limit` 判断末页，同时保留旧对象条目和空/非空 cursor。另发现重复首查会被普通成员结果覆盖掉已合并的 owner/admin：websdk5 Domain 在权威 owner 不在结果中时显式补齐，adapter 内部 store 与生产 Pinia store 均保留未出现在当前页的已同步 admin。真实页面最终显示 1 群主 + 4 管理员 + 17 普通成员（含旧请求漏掉的 `lp1`/`hfp`），不再错误展示「加载更多」。
+- **待办（2026-12-02，等待 SDK 发布）**：SDK 与 UIKit 源码修复及本地验证已完成，但 demo 当前使用 npm `easemob-websdk@5.2.1`，核心修复需等待包含该改动的 SDK 正式版本发布后再接入联调，故重新打开本项。发布后需运行 UIKit 类型检查、构建与相关回归，并使用**普通成员超过 20 人**（不含 owner/admin）的群补做真实非空 cursor 下一页验收；现有 22 人测试群仅含 17 个普通成员，只能验证末页，不能覆盖真实翻页。
 - **关联 skill**：`uikit-sdk-adapter-architecture` / `uikit-contact-group-capabilities`
 
 ### [ ] D133. 存量业务弹窗（14 个）自绘壳未收敛到升级后的 `EmModal` / `EmContactTransferModal`

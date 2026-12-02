@@ -5,7 +5,7 @@
 ## 触发词
 
 - `构建` / `build` / `vite build` / `vue-tsc` / `类型检查`
-- `发布` / `npm publish` / `打包` / `产物` / `dist`
+- `发布` / `npm publish` / `beta 发布` / `预发布` / `dist-tag` / `打包` / `产物` / `dist`
 - `SDK 引入` / `sdk:use-tgz` / `sdk:use-npm` / `sdk:up` / `pnpm overrides`
 - `resolver` / `auto-imports` / `按需引入` / `unplugin`
 - `版本注入` / `__EASEMOB_UIKIT_VERSION__` / `__EASEMOB_SDK_VERSION__`
@@ -31,10 +31,10 @@
   但 demo 的 `vue-tsc` 解析的是**已构建的 dist 类型**——改公开 API（props/emits/导出）后
   必须先重建 dist，否则 demo 类型检查与运行时不一致。
 - **版本号同步**：发版改版本号时，`packages/uikit-im/package.json` 的 `version` 必须与根
-  `CHANGELOG.md` 最新版本段（`## x.y.z (日期)`）一致；提交前跑 `pnpm changelog:check`
-  （`scripts/check-version-sync.mjs`：校验 package.json 与根 CHANGELOG 一致、版本段降序无重复、
-  文档站 `apps/docs/guide/changelog.md` 无手写版本段）。根 CHANGELOG 是唯一版本数据源，
-  文档站通过 `@include` 引用，禁止再单独维护文档站版本段。
+  `CHANGELOG.md` 最新版本段（正式版 `## x.y.z (日期)` / beta `## x.y.z-beta.N (日期)`）一致；
+  提交前跑 `pnpm changelog:check`（`scripts/check-version-sync.mjs`：校验 package.json 与根
+  CHANGELOG 一致、版本段按 SemVer 降序无重复，支持 prerelease；文档站 `apps/docs/guide/changelog.md`
+  无手写版本段）。根 CHANGELOG 是唯一版本数据源，文档站通过 `@include` 引用，禁止再单独维护文档站版本段。
 
 ## 2. 构建链路与产物结构（`packages/uikit-im`）
 
@@ -120,8 +120,23 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 ## 5. npm 发布编排（`scripts/publish.mjs`）
 
 - **默认演练**：`pnpm release`（= `node scripts/publish.mjs`）跑门禁 + 构建 + `pnpm pack` +
-  `npm publish --dry-run`，不上传；**真实发布**：`pnpm release:publish`（`--publish`），
+  `npm publish --dry-run --tag latest`，不上传；**真实正式版发布**：`pnpm release:publish`（`--publish`），
   npm CLI 自动拉起浏览器完成 passkey 2FA（TOTP 已被 npm 弃用，浏览器 WebAuthn 是现行交互验证方式）。
+- **发布通道与版本强绑定**：`latest` 只接受 `x.y.z`，`beta` 只接受 `x.y.z-beta.N`；
+  `scripts/release-channel.mjs` 在构建/上传前拒绝通道不匹配，正式版与 beta 的 `npm publish`
+  都显式传 `--tag`，禁止依赖 npm 默认 tag。beta 演练与真实发布：
+
+  ```bash
+  pnpm release:beta --only sdk-websdk5,im
+  pnpm release:beta:publish --only sdk-websdk5,im
+  ```
+
+  多包 beta 必须沿用拓扑序；上例先发布 websdk5 adapter，再发布依赖它的 im。未变化的已发布
+  正式版依赖会按 registry 版本检查跳过，不会重发。真实发布后脚本回读 `<包>@<通道>`，确认
+  dist-tag 指向刚发布版本。
+- **beta 安装与发布后核验**：消费者使用 `npm install @easemob-community/uikit-im@beta` 或
+  `npm install @easemob-community/uikit-im@3.14.1-beta.1`；发布后分别用 `npm view <包>@beta version`
+  和 `npm view <包>@latest version`（均带官方 `--registry`）确认 beta 已更新且 latest 未移动。
 - **pnpm pack + npm publish 组合的原因**：子包间 `workspace:^` 互引只有 pnpm pack 会改写为真实
   版本号（npm publish 原样发出会让消费者解析失败）；浏览器 2FA 挑战是 npm CLI 能力（pnpm 9 不支持）。
   脚本打包后还会校验产物 manifest 不含 `workspace:`。
@@ -130,16 +145,16 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 - **门禁**：根 `pnpm.overrides` 不得残留任何 `file:` 本地 tgz（会污染 pnpm pack 的 workspace 版本改写，
   曾实测改写出旧版 `core@^2.8.6`）；`changelog:check`；暂存区无 dist/node_modules/.tgz；
   真实发布要求已 `npm login --registry https://registry.npmjs.org`。
-- **真实 UIKit tag 自动推送**：涉及 im 的真实发布先要求工作区干净，固定 HEAD 并校验该提交的 im 版本、
+- **真实 UIKit tag 自动推送（含 beta）**：涉及 im 的真实发布先要求工作区干净，固定 HEAD 并校验该提交的 im 版本、
   CHANGELOG 与本地/远端 tag 无冲突；npm 实际发布 im 成功后立即创建 `v<im版本>` annotated tag 并推送
-  origin。dry-run、`--only core` 等不含 im 的发布不打签；registry 已存在而跳过 im 时也不把旧版本擅自
+  origin（beta 示例：`v3.14.1-beta.1`）。dry-run、`--only core` 等不含 im 的发布不打签；registry 已存在而跳过 im 时也不把旧版本擅自
   绑定到当前 HEAD。推签失败或补签时核对原提交后执行 `pnpm release:tag -- <version> <commit> --push`；
   去掉 `--push` 可先 dry-run。脚本会拒绝覆盖同名不同 commit 的本地/远端标签。
 - **registry 固定为 `https://registry.npmjs.org`**：本机全局 `~/.npmrc` 指向 npmmirror 只读镜像，
   脚本所有 npm 调用（whoami / view / publish）都显式带 `--registry`，登录也要对准官方源。
 - 首次发布 scoped 包必须 `--access public`（脚本已内置）；发布后建议在 npm 网页端把包级
   Publishing access 设为「Require two-factor authentication and disallow tokens」。
-- **真实发布必须在用户自己的终端（TTY）里跑 `pnpm release:publish`**：npm 的 2FA 交互
+- **真实发布必须在用户自己的终端（TTY）里跑 `pnpm release:publish` 或 `pnpm release:beta:publish`**：npm 的 2FA 交互
   （passkey 浏览器挑战 / TOTP 动态码提示）需要真实终端，在 agent 后台/非 TTY 环境会直接
   报 `EOTP` 失败（2026-09 首发实测）。演练（dry-run）无此限制，可在 agent 内跑。
 - 账号 2FA 形态决定交互方式：TOTP（验证器 App）→ 终端提示 `Enter one-time password:`；
@@ -151,7 +166,8 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 - workspace：`packages/*`（@easemob-community/uikit-im）+ `apps/*`（demo / docs）；
 - 根脚本：`build` = `pnpm -r build`；`dev` = `pnpm -F @easemob-community/uikit-im story:dev`（Histoire）；
   `test` = vitest；`lint` = `eslint .`；`format` = `prettier --write .`；
-  `release` = 发布演练（dry-run）、`release:publish` = 真实发布（见 §5）、`release:tag` = UIKit 打签/恢复；
+  `release` = 正式版发布演练（dry-run）、`release:publish` = 真实正式版发布、
+  `release:beta` = beta 演练、`release:beta:publish` = 真实 beta 发布（见 §5）、`release:tag` = UIKit 打签/恢复；
 - `packageManager: pnpm@9.12.3`；`engines.node >= 18`；
 - **提交前检查**：`git diff --cached --name-only | grep -E 'dist/|node_modules/|\.tgz$'`
   应为空（`dist/` 已 gitignore，但 tgz 模式改动的根 package.json 是真实 diff）。
@@ -164,6 +180,8 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 - 改公开 API 后必须重建 dist（demo 类型检查解析 dist 类型）；改 src 内部实现无需重建。
 - 发布前必须 `pnpm -F @easemob-community/uikit-im build`，发布包只含 `dist`（files 白名单）。
 - 构建失败（含图标引用缺失）不允许绕过/注释校验强行发布。
+- 正式版只能走 `latest`，`x.y.z-beta.N` 只能走 `beta`；不得省略显式 `--tag` 或绕过 CHANGELOG prerelease 校验。
+- beta 多包发布仍按拓扑序先发依赖；发布后必须核验 `beta` 与 `latest` 两个 dist-tag。
 - 本地 tgz 联调后切回 npm 模式并 `pnpm install` 验证，禁止把 `pnpm.overrides` 提交上去。
 
 **软约定：**
@@ -187,6 +205,9 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 - ❌ 改完 props/emits/导出不重建 dist——demo vue-tsc 报错或类型过期。
 - ❌ `sdk:use-tgz --install` 后直接提交——根 package.json 带上了 overrides。
 - ❌ 发布前不 build / 用 story 产物当库产物。
+- ❌ prerelease 直接 `npm publish` 省略 `--tag beta`——可能把 beta 写到 `latest`，污染普通安装。
+- ❌ beta 通道发布 stable 或 latest 通道发布 beta——通道语义混乱；必须让脚本报错后修正版本/命令。
+- ❌ 为发 beta 绕过 `changelog:check`——版本同步与文档拆分会漂移，Git 标签预检也无法完整溯源。
 - ❌ 手动改 dist 里任何文件——一律由 build 重新生成。
 - ❌ 在 resolver/auto-imports 子包里塞组件本体——破坏轻量子包设计。
 - ❌ `git add` 把 `easemob-websdk-*.tgz` / `easemob-uikit-im-*.tgz` 当发布源——仓库根 tgz 仅联调用。

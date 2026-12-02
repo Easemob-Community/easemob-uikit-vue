@@ -3,6 +3,7 @@ import type {
   ChatManager,
   ChatRoomManager,
   ConnectionEventHandlerMap,
+  ConnectionState,
   ContactManager,
   EventHandlerMap,
   GroupManager,
@@ -208,7 +209,7 @@ export class UIKitClient {
     return this._client.userInfoManager
   }
 
-  get connectionState() {
+  get connectionState(): ConnectionState {
     return this._client.getConnectionState()
   }
 

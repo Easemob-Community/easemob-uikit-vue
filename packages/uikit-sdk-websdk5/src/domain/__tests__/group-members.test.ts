@@ -109,6 +109,36 @@ describe('5.x 群成员分页返回值', () => {
     expect(store.getGroupMembers('g1').find(member => member.userId === 'owner')?.role).toBe(GROUP_MEMBER_ROLE.OWNER)
   })
 
+  it('v3 仅返回普通成员时重复首查仍保留管理员并补齐群主', async () => {
+    const store = createGroupStore(() => undefined)
+    store.setList([{ groupId: 'g1', groupName: 'Group 1', owner: 'owner' }])
+    const getAdmins = vi.fn().mockResolvedValue([{ userId: 'admin-user' }])
+    const client = {
+      groupManager: {
+        getGroupMemberList: vi.fn().mockResolvedValue({
+          items: [
+            { user: { userId: 'member-1' }, role: GROUP_MEMBER_ROLE.MEMBER },
+            { user: { userId: 'member-2' }, role: GROUP_MEMBER_ROLE.MEMBER },
+            { user: { userId: 'member-3' }, role: GROUP_MEMBER_ROLE.MEMBER },
+          ],
+          cursor: undefined,
+          hasMore: false,
+        }),
+        getGroup: vi.fn().mockReturnValue({ getAdmins }),
+      },
+    }
+    const domain = new GroupDomain(client as never, store)
+
+    await domain.fetchGroupMembers('g1')
+    await domain.fetchGroupMembers('g1')
+
+    const members = store.getGroupMembers('g1')
+    expect(members).toHaveLength(5)
+    expect(members.find(member => member.userId === 'owner')?.role).toBe(GROUP_MEMBER_ROLE.OWNER)
+    expect(members.find(member => member.userId === 'admin-user')?.role).toBe(GROUP_MEMBER_ROLE.ADMIN)
+    expect(getAdmins).toHaveBeenCalledTimes(1)
+  })
+
   it('管理员同步失败应保留成员结果并记录带群 ID 的警告', async () => {
     const warnings: Array<{ ns: string, args: unknown[] }> = []
     setLogCollector((entry) => {

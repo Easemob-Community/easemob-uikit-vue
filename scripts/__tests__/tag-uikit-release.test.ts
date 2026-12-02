@@ -73,6 +73,16 @@ describe('tagUIKitRelease', () => {
     expect(remoteGit(remote, ['rev-parse', `v${version}^{}`])).toBe(commit)
   })
 
+  it('支持 prerelease 版本并推送对应 annotated tag', () => {
+    const { cwd, remote, commit, version } = createRepo({ version: '1.2.3-beta.1' })
+
+    const result = tagUIKitRelease({ version, commit, cwd, push: true })
+
+    expect(result).toMatchObject({ tag: 'v1.2.3-beta.1', commit, created: true, pushed: true })
+    expect(git(cwd, ['cat-file', '-t', 'v1.2.3-beta.1'])).toBe('tag')
+    expect(remoteGit(remote, ['rev-parse', 'v1.2.3-beta.1^{}'])).toBe(commit)
+  })
+
   it('包版本不匹配时拒绝且不打签', () => {
     const { cwd, remote, commit } = createRepo()
 

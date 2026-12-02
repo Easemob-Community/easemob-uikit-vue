@@ -13,8 +13,10 @@
  * - 浏览器 passkey 2FA 挑战是 npm CLI 的能力，pnpm 9 不支持，所以发布动作交给 npm。
  *
  * 用法：
- *   node scripts/publish.mjs                        # 演练（默认）
- *   node scripts/publish.mjs --publish              # 真实发布（浏览器 2FA + im 推签）
+ *   node scripts/publish.mjs                        # latest 演练（默认）
+ *   node scripts/publish.mjs --publish              # latest 真实发布（浏览器 2FA + im 推签）
+ *   node scripts/publish.mjs --channel beta         # beta 演练（npm tag=beta，不上传）
+ *   node scripts/publish.mjs --channel beta --publish # beta 真实发布
  *   node scripts/publish.mjs --only uikit-im        # 只处理指定包（短名，可逗号分隔多个）
  *   node scripts/publish.mjs --from uikit-core      # 从指定包开始按拓扑顺序处理
  *   node scripts/publish.mjs --skip-build           # 跳过构建（确认 dist 已是最新时用）
@@ -29,6 +31,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { assertReleaseVersion, parseReleaseChannel } from './release-channel.mjs'
 import { assertCleanReleaseWorktree } from './tag-uikit-release.mjs'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -56,6 +59,23 @@ function readFlagValue(flag) {
 function fail(msg) {
   console.error(`[publish] ✗ ${msg}`)
   process.exit(1)
+}
+
+let releaseChannel
+try {
+  releaseChannel = parseReleaseChannel(args)
+}
+catch (error) {
+  fail(error.message)
+}
+
+function assertPackageReleaseVersion(p) {
+  try {
+    assertReleaseVersion({ packageName: p.name, version: p.version, channel: releaseChannel })
+  }
+  catch (error) {
+    fail(error.message)
+  }
 }
 
 function run(cmd, cmdArgs, opts = {}) {
@@ -96,6 +116,7 @@ const imRelease = selected.find(p => p.short === 'im')
 let imReleaseCommit = ''
 
 console.log(`[publish] 模式：${isPublish ? '真实发布（将弹浏览器 2FA 验证）' : '演练（dry-run，不上传、不打标签）'}`)
+console.log(`[publish] 发布通道：${releaseChannel}（npm publish --tag ${releaseChannel}）`)
 console.log(`[publish] 待处理包：${selected.map(p => `${p.name}@${p.version}`).join(' → ')}`)
 
 // ---------- 门禁 ----------
@@ -126,6 +147,8 @@ if (staged.status === 0) {
 console.log('[publish] ✓ 暂存区无产物混入')
 
 // 4. im 真实发布：固定发布提交并提前校验标签，避免 npm 成功后才发现无法溯源
+if (imRelease)
+  assertPackageReleaseVersion(imRelease)
 if (isPublish && imRelease) {
   try {
     assertCleanReleaseWorktree(ROOT)
@@ -170,6 +193,7 @@ try {
       continue
     }
 
+    assertPackageReleaseVersion(p)
     if (!skipBuild)
       run('pnpm', ['-F', p.name, 'build'])
 
@@ -188,7 +212,11 @@ try {
       fail(`${p.name} 产物 manifest 仍含 workspace: 协议，禁止发布`)
 
     if (isPublish) {
-      run('npm', ['publish', tgzPath, '--access', 'public', '--registry', NPM_REGISTRY])
+      run('npm', ['publish', tgzPath, '--access', 'public', '--registry', NPM_REGISTRY, '--tag', releaseChannel])
+      const published = runCapture('npm', ['view', `${p.name}@${releaseChannel}`, 'version', '--registry', NPM_REGISTRY])
+      if (published.status !== 0 || published.stdout.trim() !== p.version)
+        fail(`${p.name}@${p.version} 发布后未正确指向 ${releaseChannel} 通道；请执行 npm dist-tag ls ${p.name} --registry ${NPM_REGISTRY} 核对`)
+      console.log(`[publish] ✓ ${p.name}@${releaseChannel} 已指向 ${p.version}`)
       if (p.short === 'im') {
         const tagResult = spawnSync('node', ['scripts/tag-uikit-release.mjs', p.version, imReleaseCommit, '--push'], { cwd: ROOT, stdio: 'inherit', shell: false })
         if (tagResult.status !== 0)
@@ -196,7 +224,7 @@ try {
       }
     }
     else {
-      run('npm', ['publish', tgzPath, '--dry-run', '--access', 'public', '--registry', NPM_REGISTRY])
+      run('npm', ['publish', tgzPath, '--dry-run', '--access', 'public', '--registry', NPM_REGISTRY, '--tag', releaseChannel])
     }
 
     rmSync(tgzPath, { force: true })
@@ -210,4 +238,4 @@ finally {
 
 console.log(`\n[publish] 完成：处理 ${done} 个，跳过 ${skipped} 个（已发布）。`)
 if (!isPublish)
-  console.log('[publish] 以上为演练结果；确认无误后执行：node scripts/publish.mjs --publish')
+  console.log(`[publish] 以上为 ${releaseChannel} 通道演练结果；确认无误后执行：node scripts/publish.mjs --channel ${releaseChannel} --publish`)

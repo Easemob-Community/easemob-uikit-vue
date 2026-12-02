@@ -1,3 +1,12 @@
+## @easemob-community/uikit-sdk-websdk5 1.7.1-beta.1 (2026-12-02)
+
+
+### 修复
+
+- **群成员分页角色合并**：adapter 内部 store 在重复首查时保留当前页未返回的已同步管理员；权威群主不在 SDK 成员结果中时显式补齐 `owner`，避免 v3 普通成员字符串数组响应覆盖或遗漏 owner/admin 角色。
+
+---
+
 ## @easemob-community/uikit-sdk-websdk5 1.7.0 (2026-11-26)
 
 

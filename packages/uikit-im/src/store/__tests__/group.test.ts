@@ -8,6 +8,26 @@ describe('group store 成员角色', () => {
     setActivePinia(createPinia())
   })
 
+  it('v3 普通成员结果替换首页时应保留已同步管理员', () => {
+    const store = useGroupStore()
+    store.setList([{ groupId: 'g1', groupName: 'Group 1', owner: 'owner' }])
+    store.setGroupMembers('g1', [
+      { userId: 'owner', role: GROUP_MEMBER_ROLE.OWNER },
+      { userId: 'admin-user', role: GROUP_MEMBER_ROLE.ADMIN },
+      { userId: 'member', role: GROUP_MEMBER_ROLE.MEMBER },
+    ])
+    store.markGroupAdminSynced('g1')
+
+    store.setGroupMembers('g1', [
+      { userId: 'member', role: GROUP_MEMBER_ROLE.MEMBER },
+      { userId: 'another-member', role: GROUP_MEMBER_ROLE.MEMBER },
+    ])
+
+    expect(store.getGroupMembers('g1').find(member => member.userId === 'admin-user')?.role)
+      .toBe(GROUP_MEMBER_ROLE.ADMIN)
+    expect(store.getGroupMembers('g1')).toHaveLength(3)
+  })
+
   it('群详情晚到时应校正新旧群主且不影响管理员', () => {
     const store = useGroupStore()
     store.setList([{ groupId: 'g1', groupName: 'Group 1', owner: 'old-owner' }])

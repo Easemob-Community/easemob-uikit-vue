@@ -2,8 +2,8 @@
  * 拆分根 CHANGELOG.md 为六个包独立的 changelog 文件
  *
  * 根 CHANGELOG.md 使用两种版本段格式：
- * - 裸格式 `## x.y.z (yyyy-mm-dd)`：视为 @easemob-community/uikit-im 历史段
- * - 带包名前缀 `## @easemob/<pkg> x.y.z (yyyy-mm-dd)`：对应包段
+ * - 裸格式 `## x.y.z[-beta.N] (yyyy-mm-dd)`：视为 @easemob-community/uikit-im 历史段
+ * - 带包名前缀 `## @easemob/<pkg> x.y.z[-beta.N] (yyyy-mm-dd)`：对应包段
  *
  * 本脚本按包名提取版本段，生成：
  * - .vitepress/gen/changelog-im.md
@@ -19,6 +19,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { SEMVER_SOURCE } from '../../../scripts/release-channel.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const genDir = join(root, 'apps/docs/.vitepress/gen')
@@ -27,7 +28,7 @@ const changelogPath = join(root, 'CHANGELOG.md')
 const changelog = readFileSync(changelogPath, 'utf8')
 
 // 版本段分隔线后的第一个标题视为新段开始；段内可能包含 ---
-const SECTION_RE = /^## (?:(@[\w./-]+) )?(\d+\.\d+\.\d+) \((\d{4}-\d{2}-\d{2})\)$/gm
+const SECTION_RE = new RegExp(String.raw`^## (?:(@[\w./-]+) )?(${SEMVER_SOURCE}) \((\d{4}-\d{2}-\d{2})\)$`, 'gim')
 
 const BARE_SECTION_PKG = '@easemob-community/uikit-im'
 const OUTPUT_MAP = {

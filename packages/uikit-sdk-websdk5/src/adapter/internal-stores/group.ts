@@ -26,12 +26,17 @@ export function createGroupStore(handlersRef: HandlersRef): EventStores['group']
 
   function preserveCachedAdminRoles(existing: UiGroupMember[], incoming: UiGroupMember[]) {
     const existingRoles = new Map(existing.map(member => [member.userId, member.role]))
-    return incoming.map((member) => {
+    const merged = incoming.map((member) => {
       const existingRole = existingRoles.get(member.userId)
       return existingRole === GROUP_MEMBER_ROLE.ADMIN && member.role === GROUP_MEMBER_ROLE.MEMBER
         ? { ...member, role: existingRole }
         : member
     })
+    const incomingIds = new Set(incoming.map(member => member.userId))
+    const missingAdmins = existing.filter(member =>
+      member.role === GROUP_MEMBER_ROLE.ADMIN && !incomingIds.has(member.userId),
+    )
+    return [...merged, ...missingAdmins]
   }
 
   return {
