@@ -115,6 +115,8 @@ export interface GroupStoreLike {
   getGroupById: (groupId: string) => UiGroup | undefined
   incrementMemberCount: (groupId: string, delta: number) => void
   decrementMemberCount: (groupId: string, delta: number) => void
+  markPreCountedMembers?: (groupId: string, userIds: readonly string[]) => void
+  consumePreCountedMembers?: (groupId: string, userIds: readonly string[]) => number
   addGroupSharedFile: (groupId: string, file: any) => void
   removeGroupSharedFile: (groupId: string, fileId: string) => void
   getGroupJoinRequests: (groupId: string) => Array<{ applicantId?: string, applicant?: UserInfo, status?: string, [key: string]: any }>

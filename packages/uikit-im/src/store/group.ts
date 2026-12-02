@@ -27,6 +27,7 @@ export const useGroupStore = defineStore('group', () => {
 
   /** 群成员缓存：groupId -> members */
   const groupMembersMap = ref<Record<string, UiGroupMember[]>>({})
+  const preCountedMembersMap = ref<Record<string, Set<string>>>({})
   /** 群公告缓存：groupId -> announcement；未获取时为 undefined，空字符串表示已获取但公告为空 */
   const groupAnnouncementMap = ref<Record<string, string | undefined>>({})
   /** 已同步过管理员列表的群 ID 集合，避免切换会话时重复拉取 */
@@ -75,7 +76,32 @@ export const useGroupStore = defineStore('group', () => {
     }
   }
 
+  function markPreCountedMembers(groupId: string, userIds: readonly string[]) {
+    const ids = userIds.filter(Boolean)
+    if (ids.length === 0)
+      return
+    const existing = preCountedMembersMap.value[groupId] ?? new Set<string>()
+    for (const userId of ids)
+      existing.add(userId)
+    preCountedMembersMap.value[groupId] = existing
+  }
+
+  function consumePreCountedMembers(groupId: string, userIds: readonly string[]) {
+    const existing = preCountedMembersMap.value[groupId]
+    if (!existing)
+      return 0
+    let consumed = 0
+    for (const userId of new Set(userIds)) {
+      if (existing.delete(userId))
+        consumed += 1
+    }
+    if (existing.size === 0)
+      delete preCountedMembersMap.value[groupId]
+    return consumed
+  }
+
   function removeGroup(groupId: string) {
+    delete preCountedMembersMap.value[groupId]
     groupList.value = groupList.value.filter(g => g.groupId !== groupId)
   }
 
@@ -458,6 +484,7 @@ export const useGroupStore = defineStore('group', () => {
     hasMore.value = false
     cursor.value = undefined
     groupMembersMap.value = {}
+    preCountedMembersMap.value = {}
     groupAnnouncementMap.value = {}
     groupAdminSyncedIds.value = new Set()
     groupMuteListMap.value = {}
@@ -492,6 +519,8 @@ export const useGroupStore = defineStore('group', () => {
     setList,
     appendGroupList,
     addGroup,
+    markPreCountedMembers,
+    consumePreCountedMembers,
     removeGroup,
     getGroupById,
     updateGroupMemberCount,

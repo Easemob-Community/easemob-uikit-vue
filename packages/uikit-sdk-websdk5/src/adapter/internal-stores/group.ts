@@ -16,6 +16,7 @@ export function createGroupStore(handlersRef: HandlersRef): EventStores['group']
   const allowlist = new Map<string, UiGroupMember[]>()
   const sharedFiles = new Map<string, any[]>()
   const joinRequests = new Map<string, any[]>()
+  const preCountedMembers = new Map<string, Set<string>>()
   const adminSynced = new Set<string>()
   const loaded = false
 
@@ -56,7 +57,32 @@ export function createGroupStore(handlersRef: HandlersRef): EventStores['group']
       handlersRef()?.onGroupUpdated?.(group)
     },
 
+    markPreCountedMembers(groupId, userIds) {
+      const ids = userIds.filter(Boolean)
+      if (ids.length === 0)
+        return
+      const existing = preCountedMembers.get(groupId) ?? new Set<string>()
+      for (const userId of ids)
+        existing.add(userId)
+      preCountedMembers.set(groupId, existing)
+    },
+
+    consumePreCountedMembers(groupId, userIds) {
+      const existing = preCountedMembers.get(groupId)
+      if (!existing)
+        return 0
+      let consumed = 0
+      for (const userId of new Set(userIds)) {
+        if (existing.delete(userId))
+          consumed += 1
+      }
+      if (existing.size === 0)
+        preCountedMembers.delete(groupId)
+      return consumed
+    },
+
     removeGroup(groupId) {
+      preCountedMembers.delete(groupId)
       const removed = groupList.find(g => g.groupId === groupId)
       groupList = groupList.filter(g => g.groupId !== groupId)
       if (removed) {

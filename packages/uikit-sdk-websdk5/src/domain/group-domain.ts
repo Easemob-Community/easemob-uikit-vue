@@ -24,6 +24,7 @@ export interface GroupStoreLike {
   removeGroup: (groupId: string) => void
   updateGroup: (groupId: string, patch: Partial<UiGroup>) => void
   getGroupById: (groupId: string) => UiGroup | undefined
+  markPreCountedMembers?: (groupId: string, userIds: readonly string[]) => void
   setGroupMembers: (groupId: string, members: UiGroupMember[]) => void
   appendGroupMembers: (groupId: string, members: UiGroupMember[]) => void
   getGroupMembers: (groupId: string) => UiGroupMember[]
@@ -153,6 +154,9 @@ export class GroupDomain {
       approval: params.joinApprovalRequired ?? false,
       inviteNeedConfirm: params.inviteNeedConfirm ?? false,
     })
+    const preCountedMemberIds = [this.client.currentUserId, ...(params.memberIds ?? [])]
+      .filter((userId): userId is string => Boolean(userId))
+    this.store.markPreCountedMembers?.(result.groupId, preCountedMemberIds)
     // 拉取权威详情（群主、角色、成员数等），失败不阻塞创建流程
     try {
       await this.fetchGroupInfo(result.groupId)

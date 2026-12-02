@@ -123,7 +123,13 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
           stores.group.addGroup({ groupId: payload.groupId, groupName: payload.groupName })
         }
       }
-      stores.group.incrementMemberCount(payload.groupId, members.length)
+      const preCounted = stores.group.consumePreCountedMembers?.(
+        payload.groupId,
+        members.map(member => member.userId),
+      ) ?? 0
+      const increment = members.length - preCounted
+      if (increment > 0)
+        stores.group.incrementMemberCount(payload.groupId, increment)
       // 插入系统通知到群聊（结构化上下文：自定义文案/过滤/禁用统一走管线）
       const noticeText = formatMemberNotice(
         members,
@@ -140,6 +146,7 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
     onMembersExited: (payload: GroupMembersExitedEventPayload) => {
       const members = payload.members || []
       groupLog.info('onMembersExited raw payload', payload)
+      stores.group.consumePreCountedMembers?.(payload.groupId, members.map(member => member.userId))
       stores.group.decrementMemberCount(payload.groupId, members.length)
       // 插入系统通知到群聊
       const noticeText = formatMemberNotice(
