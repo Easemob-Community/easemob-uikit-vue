@@ -86,8 +86,8 @@ const virtualListRef = ref<InstanceType<typeof MessageVirtualList>>()
 /** 消息列表配置 */
 const messageListConfig = computed(() => props.config?.messageList)
 
-/** 下载被环境拦截处理策略：config.messageAction.downloadBlocked（undefined 回落默认 'guide'） */
-const { resolveBlocked } = useDownloadBlocked(computed(() => props.config?.messageAction?.downloadBlocked))
+/** 通用下载策略：config.messageAction.downloadBlocked */
+const { runDownloadHandler, getBlockedEnvironments, resolveBlocked } = useDownloadBlocked(computed(() => props.config?.messageAction?.downloadBlocked))
 
 /** 虚拟滚动阈值 */
 const virtualThreshold = computed(() => messageListConfig.value?.virtualScrollThreshold ?? 100)
@@ -742,11 +742,15 @@ async function handleDownloadMessage(message: UiMessage) {
   }
 
   const env = detectEnvironment()
+  const ctx = { url, filename, env }
+
+  if (await runDownloadHandler(ctx))
+    return
+
   try {
     await downloadFile({
-      url,
-      filename,
-      env,
+      ...ctx,
+      blockedEnvironments: getBlockedEnvironments(),
       onSuccess: () => {
         showToast(t('message.download.success', '下载成功'), 'success')
       },

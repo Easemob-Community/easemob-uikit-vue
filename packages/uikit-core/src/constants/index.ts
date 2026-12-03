@@ -57,9 +57,9 @@ export const INJECTION_KEY = {
    */
   VOICE_TRANSCRIPT_EXTERNAL: 'voiceTranscriptExternal',
   /**
-   * 下载被环境拦截处理（config.messageAction.downloadBlocked），message-bubble-wrapper.vue provide /
-   * file-message.vue / video-message.vue inject。值为 ComputedRef<'guide' | 'toast' | DownloadBlockedHandler | undefined>：
-   * undefined 回落默认 'guide'。
+   * 通用下载策略（config.messageAction.downloadBlocked），message-bubble-wrapper.vue provide /
+   * file-message.vue / video-message.vue / image-message.vue inject。
+   * 值为 ComputedRef<DownloadBlockedConfig | undefined>：undefined 回落默认 guide + 微信环境。
    */
   DOWNLOAD_BLOCKED: 'downloadBlocked',
 } as const

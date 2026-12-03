@@ -182,7 +182,7 @@ provide(INJECTION_KEY.BUBBLE_SHAPE, bubbleShape)
 const voiceUnreadDot = computed(() => props.config?.voiceUnreadDot)
 provide(INJECTION_KEY.VOICE_UNREAD_DOT, voiceUnreadDot)
 
-/** 下载被环境拦截处理策略：config.messageAction.downloadBlocked，file-message / video-message inject 消费（undefined 回落默认 'guide'） */
+/** 通用下载策略：config.messageAction.downloadBlocked，file-message / video-message / image-message inject 消费 */
 const downloadBlocked = computed(() => props.actionConfig?.downloadBlocked)
 provide(INJECTION_KEY.DOWNLOAD_BLOCKED, downloadBlocked)
 

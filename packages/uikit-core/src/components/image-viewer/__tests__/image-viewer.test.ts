@@ -2,17 +2,44 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createApp, h, nextTick, ref } from 'vue'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DownloadBlockedConfig } from '../../../utils/download'
 import ImageViewer from '../image-viewer.vue'
+
+const mocks = vi.hoisted(() => ({ showToast: vi.fn() }))
+
+vi.mock('../../../composables/use-toast', () => ({
+  useToast: () => ({ show: mocks.showToast }),
+}))
+
+vi.mock('../../download-guide/download-guide-dialog.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      props: { show: { type: Boolean, default: false } },
+      setup(props) {
+        return () => h('div', { class: 'download-guide-dialog-stub' }, props.show ? '请在浏览器中下载' : '')
+      },
+    }),
+  }
+})
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+})
 
 afterEach(() => {
   app?.unmount()
   host?.remove()
   app = undefined
   host = undefined
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  mocks.showToast.mockClear()
 })
 
 describe('imageViewer', () => {
@@ -133,5 +160,78 @@ describe('imageViewer', () => {
     finally {
       warn.mockRestore()
     }
+  })
+
+  async function mountDownloadViewer(downloadBlocked?: DownloadBlockedConfig, ua = 'Android AppWebView') {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua)
+    vi.stubGlobal('fetch', vi.fn())
+    vi.spyOn(window, 'open').mockImplementation(() => null)
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    host = document.createElement('div')
+    document.body.appendChild(host)
+    app = createApp({
+      render: () => h(ImageViewer, {
+        show: true,
+        srcs: ['https://example.com/photo.png'],
+        downloadBlocked,
+      }),
+    })
+    app.mount(host)
+    await nextTick()
+
+    document.body.querySelector<HTMLButtonElement>('button[title="下载"]')!.click()
+  }
+
+  it.each([
+    ['Android AppWebView', 'isAndroid'],
+    ['iPhone AppWebView', 'isIOS'],
+  ] as const)('app WebView 原生保存先于并替代浏览器下载：%s', async (ua, environmentKey) => {
+    const saveFile = vi.fn(async (_payload: { url: string, filename: string }) => {})
+    const handler = vi.fn(async ({ url, filename }: { url: string, filename: string }) => {
+      await saveFile({ url, filename })
+      return true
+    })
+
+    await mountDownloadViewer({ handler }, ua)
+    await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
+
+    expect(saveFile).toHaveBeenCalledWith({
+      url: 'https://example.com/photo.png',
+      filename: 'photo.png',
+    })
+    expect(handler.mock.calls[0][0]).toMatchObject({ env: { [environmentKey]: true } })
+    expect(fetch).not.toHaveBeenCalled()
+    expect(window.open).not.toHaveBeenCalled()
+    expect(HTMLAnchorElement.prototype.click).not.toHaveBeenCalled()
+  })
+
+  it('handler 返回 false 时按环境和 mode 展示内置提示', async () => {
+    const handler = vi.fn(async () => false)
+
+    await mountDownloadViewer({ handler, environments: ['android'], mode: 'toast' })
+    await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('请在浏览器中打开以下载文件', 'warning'))
+
+    expect(handler).toHaveBeenCalledOnce()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(mocks.showToast).toHaveBeenCalledOnce()
+  })
+
+  it('handler 失败时提示且不自动回落浏览器下载', async () => {
+    const handler = vi.fn(async () => {
+      throw new Error('native save failed')
+    })
+
+    await mountDownloadViewer({ handler, environments: [] })
+    await vi.waitFor(() => expect(mocks.showToast).toHaveBeenCalledWith('下载失败', 'error'))
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(window.open).not.toHaveBeenCalled()
+  })
+
+  it('未配置时默认微信展示 guide', async () => {
+    await mountDownloadViewer(undefined, 'MicroMessenger')
+
+    await vi.waitFor(() => expect(document.body.textContent).toContain('请在浏览器中下载'))
+    expect(fetch).not.toHaveBeenCalled()
   })
 })

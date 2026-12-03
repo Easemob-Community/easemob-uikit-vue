@@ -8,6 +8,7 @@ import { useToast } from '../../composables/use-toast'
 import { CORE_UIKIT_CONTEXT_KEY } from '../../composables/use-uikit'
 import { nextZIndex } from '../../utils/z-index'
 import { detectEnvironment, downloadFile, isDownloadBlockedError } from '../../utils/download'
+import type { DownloadBlockedConfig } from '../../utils/download'
 import DownloadGuideDialog from '../download-guide/download-guide-dialog.vue'
 
 export interface ImageViewerProps {
@@ -24,13 +25,13 @@ export interface ImageViewerProps {
   /** 点击遮罩是否关闭 */
   closeOnClickOverlay?: boolean
   /**
-   * 下载被环境拦截（微信/企微内嵌等不支持直接下载）时的处理，默认 'guide'：
-   * - 'guide'：弹「浏览器打开下载引导」弹层（自动复制链接 + 分端指引）
-   * - 'toast'：toast 提示「请在浏览器中打开以下载文件」
-   * / How to handle a download blocked by the environment (WeChat/WeCom webview).
-   * Default 'guide' shows an open-in-browser guide dialog; 'toast' keeps the legacy hint.
+   * 通用下载策略：handler 在所有环境前置执行，true 接管、false 回落；
+   * mode 配置内置 guide/toast，environments 配置触发内置提示的环境（默认微信）。
+   * / Unified download strategy: handler runs before UIKit in every environment;
+   * true takes over and false falls back. mode selects guide/toast and environments
+   * selects where built-in blocked-download feedback is shown (default WeChat).
    */
-  downloadBlocked?: 'guide' | 'toast'
+  downloadBlocked?: DownloadBlockedConfig
 }
 
 export interface ImageViewerEmits {
@@ -56,7 +57,7 @@ const props = withDefaults(defineProps<ImageViewerProps>(), {
   showToolbar: true,
   showNavigator: true,
   closeOnClickOverlay: true,
-  downloadBlocked: 'guide',
+  downloadBlocked: () => ({}),
 })
 
 const emit = defineEmits<ImageViewerEmits>()
@@ -363,21 +364,31 @@ async function handleDownload() {
   const env = detectEnvironment()
 
   try {
+    if (await props.downloadBlocked.handler?.({ url, filename, env }))
+      return
+  }
+  catch {
+    showToast(t('message.download.failed', '下载失败'), 'error')
+    return
+  }
+
+  try {
     await downloadFile({
       url,
       filename,
       env,
+      blockedEnvironments: props.downloadBlocked.environments,
       onSuccess: () => {
         showToast(t('message.download.success', '下载成功'), 'success')
       },
       onError: (err) => {
         if (isDownloadBlockedError(err)) {
-          if (props.downloadBlocked === 'guide') {
-            guideUrl.value = url
-            guideVisible.value = true
+          if (props.downloadBlocked.mode === 'toast') {
+            showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
           }
           else {
-            showToast(t('message.download.wechatHint', '请在浏览器中打开以下载文件'), 'warning')
+            guideUrl.value = url
+            guideVisible.value = true
           }
         }
         else {

@@ -15,6 +15,7 @@ export {
   downloadFile,
   getDownloadStrategy,
   isCrossOrigin,
+  matchesDownloadBlockedEnvironment,
 } from '@easemob-community/uikit-core'
 export type { DownloadEnvironment, DownloadOptions } from '@easemob-community/uikit-core'
 export { nextZIndex, resetZIndex } from '@easemob-community/uikit-core'

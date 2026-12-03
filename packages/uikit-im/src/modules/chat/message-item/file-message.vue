@@ -4,10 +4,9 @@ import { EmIcon as Icon, EmText } from '@easemob-community/uikit-core'
 import { useLocale } from '@easemob-community/uikit-core'
 import { useToast } from '@easemob-community/uikit-core'
 import { detectEnvironment, downloadFile, INJECTION_KEY, isDownloadBlockedError } from '@easemob-community/uikit-core'
-import type { FileMessageBody, UiMessage } from '@easemob-community/uikit-core'
+import type { DownloadBlockedConfig, FileMessageBody, UiMessage } from '@easemob-community/uikit-core'
 import { resolveFileType } from '../file-type'
 import { useDownloadBlocked } from '../download-guide/use-download-blocked'
-import type { DownloadBlockedStrategy } from '../download-guide/use-download-blocked'
 
 export interface FileMessageProps {
   message: UiMessage
@@ -17,9 +16,9 @@ const props = defineProps<FileMessageProps>()
 const { t } = useLocale()
 const { show: showToast } = useToast()
 
-/** 下载被环境拦截处理策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
-const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedStrategy | undefined>(() => undefined))
-const { resolveBlocked } = useDownloadBlocked(downloadBlocked)
+/** 通用下载策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
+const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedConfig | undefined>(() => undefined))
+const { runDownloadHandler, getBlockedEnvironments, resolveBlocked } = useDownloadBlocked(downloadBlocked)
 
 const body = computed(() => props.message.body as FileMessageBody)
 
@@ -50,12 +49,15 @@ async function handleDownload() {
   }
 
   const env = detectEnvironment()
+  const ctx = { url, filename: fileName.value, env }
+
+  if (await runDownloadHandler(ctx))
+    return
 
   try {
     await downloadFile({
-      url,
-      filename: fileName.value,
-      env,
+      ...ctx,
+      blockedEnvironments: getBlockedEnvironments(),
       onSuccess: () => {
         showToast(t('message.download.success', '下载成功'), 'success')
       },

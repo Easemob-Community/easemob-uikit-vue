@@ -7,11 +7,10 @@ import { useLocale } from '@easemob-community/uikit-core'
 import { useKeyBindings, useToast } from '@easemob-community/uikit-core'
 import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import { detectEnvironment, downloadFile, isDownloadBlockedError } from '@easemob-community/uikit-core'
-import type { UiMessage, VideoMessageBody } from '@easemob-community/uikit-core'
+import type { DownloadBlockedConfig, UiMessage, VideoMessageBody } from '@easemob-community/uikit-core'
 import type { BubbleShape } from '../types'
 import { resolveVideoPlaybackUrl } from './video-message.utils'
 import { useDownloadBlocked } from '../download-guide/use-download-blocked'
-import type { DownloadBlockedStrategy } from '../download-guide/use-download-blocked'
 
 export interface VideoMessageProps {
   message: UiMessage
@@ -30,9 +29,9 @@ const videoClass = computed(() =>
     : '',
 )
 
-/** 下载被环境拦截处理策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
-const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedStrategy | undefined>(() => undefined))
-const { resolveBlocked } = useDownloadBlocked(downloadBlocked)
+/** 通用下载策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
+const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedConfig | undefined>(() => undefined))
+const { runDownloadHandler, getBlockedEnvironments, resolveBlocked } = useDownloadBlocked(downloadBlocked)
 
 const body = computed(() => props.message.body as VideoMessageBody)
 const playbackUrl = computed(() => {
@@ -103,12 +102,15 @@ async function handleDownload(event: MouseEvent) {
 
   const env = detectEnvironment()
   const filename = body.value.filename || 'video.mp4'
+  const ctx = { url, filename, env }
+
+  if (await runDownloadHandler(ctx))
+    return
 
   try {
     await downloadFile({
-      url,
-      filename,
-      env,
+      ...ctx,
+      blockedEnvironments: getBlockedEnvironments(),
       onSuccess: () => {
         showToast(t('message.download.success', '下载成功'), 'success')
       },

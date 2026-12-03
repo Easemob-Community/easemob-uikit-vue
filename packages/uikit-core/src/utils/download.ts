@@ -19,6 +19,15 @@ export interface DownloadEnvironment {
   isMobile: boolean
 }
 
+/** 可配置的内置下载拦截环境 / Environment that can trigger the built-in blocked-download handling */
+export type DownloadBlockedEnvironment = 'wechat' | 'wecom' | 'ios' | 'android' | 'pc' | 'mobile'
+
+/** 自定义下载拦截环境判断 / Custom matcher for blocked-download environments */
+export type DownloadBlockedEnvironmentMatcher = (env: DownloadEnvironment) => boolean
+
+/** 内置下载受限提示方式 / Built-in blocked-download feedback mode */
+export type DownloadBlockedMode = 'guide' | 'toast'
+
 /** 下载选项 */
 export interface DownloadOptions {
   /** 文件 URL */
@@ -31,6 +40,8 @@ export interface DownloadOptions {
   onError?: (error: Error) => void
   /** 环境信息（不传则自动检测） */
   env?: DownloadEnvironment
+  /** 下载受限环境（默认 ['wechat']）/ Environments that block browser download (default ['wechat']) */
+  blockedEnvironments?: DownloadBlockedConfig['environments']
 }
 
 /**
@@ -48,6 +59,25 @@ export function detectEnvironment(): DownloadEnvironment {
   return { isWechat, isWeCom, isIOS, isAndroid, isPC, isMobile }
 }
 
+const DOWNLOAD_ENVIRONMENT_FLAGS = {
+  wechat: 'isWechat',
+  wecom: 'isWeCom',
+  ios: 'isIOS',
+  android: 'isAndroid',
+  pc: 'isPC',
+  mobile: 'isMobile',
+} as const
+
+/** 判断当前环境是否应阻止浏览器默认下载 / Whether browser download is blocked in the current environment */
+export function matchesDownloadBlockedEnvironment(
+  env: DownloadEnvironment,
+  environments: DownloadBlockedConfig['environments'] = ['wechat'],
+): boolean {
+  if (typeof environments === 'function')
+    return environments(env)
+  return environments.some(environment => env[DOWNLOAD_ENVIRONMENT_FLAGS[environment]])
+}
+
 /** 下载被拦截时的上下文（供引导弹层 / 接入方接管回调使用） */
 export interface DownloadBlockedContext {
   /** 文件 URL */
@@ -59,7 +89,23 @@ export interface DownloadBlockedContext {
 }
 
 /**
- * 下载被环境拦截错误（微信/企微内嵌等不支持直接下载的场景）。
+ * 下载前置接管函数：true 表示业务已处理，false 表示继续 UIKit 默认下载。
+ * / Pre-download handler: true means handled by the consumer; false falls back to UIKit.
+ */
+export type DownloadBlockedHandler = (ctx: DownloadBlockedContext) => boolean | Promise<boolean>
+
+/** 下载受限与业务接管配置 / Blocked-download feedback and consumer takeover configuration */
+export interface DownloadBlockedConfig {
+  /** 所有环境下最先执行的接管函数 / Handler invoked before UIKit download in every environment */
+  handler?: DownloadBlockedHandler
+  /** 内置提示方式，默认 'guide' / Built-in feedback mode, default 'guide' */
+  mode?: DownloadBlockedMode
+  /** 阻止浏览器下载并进入内置提示的环境，默认 ['wechat'] / Environments that block browser download, default ['wechat'] */
+  environments?: DownloadBlockedEnvironment[] | DownloadBlockedEnvironmentMatcher
+}
+
+/**
+ * 下载被环境拦截错误（不支持直接下载的场景）。
  * 携带结构化上下文，name 保持 'WechatNotSupported' 兼容既有判断。
  */
 export class DownloadBlockedError extends Error {
@@ -68,7 +114,7 @@ export class DownloadBlockedError extends Error {
   env: DownloadEnvironment
 
   constructor(ctx: DownloadBlockedContext) {
-    super('WechatWebView: download not supported')
+    super('Download blocked by environment')
     this.name = 'WechatNotSupported'
     this.url = ctx.url
     this.filename = ctx.filename
@@ -77,7 +123,7 @@ export class DownloadBlockedError extends Error {
 }
 
 /**
- * 判断错误是否为「下载被环境拦截」（微信/企微内嵌等）。
+ * 判断错误是否为「下载被环境拦截」。
  * 兼容旧写法 `err.name === 'WechatNotSupported'`。
  */
 export function isDownloadBlockedError(err: unknown): err is DownloadBlockedError {
@@ -147,10 +193,9 @@ function openInNewWindow(url: string): void {
  * 执行文件下载，自动根据环境选择最佳策略
  *
  * 策略优先级：
- * 1. PC 端：优先 Blob 下载（支持跨域），失败则 fallback 到 a.download
- * 2. 微信内嵌：提示用户用浏览器打开（平台限制无法直接下载）
- * 3. iOS WebView：新窗口打开（系统限制只能预览/分享）
- * 4. Android：优先 Blob 下载，失败则 fallback
+ * 1. 配置的受限环境：抛结构化拦截错误让上层处理（默认微信）
+ * 2. iOS WebView：新窗口打开（系统限制只能预览/分享）
+ * 3. PC / Android：优先 Blob 下载，失败则 fallback 到 a.download
  */
 export async function downloadFile(options: DownloadOptions): Promise<void> {
   const { url, filename, onSuccess, onError } = options
@@ -162,8 +207,8 @@ export async function downloadFile(options: DownloadOptions): Promise<void> {
     throw err
   }
 
-  // 微信/企微内嵌：直接下载不可行，抛结构化拦截错误让上层处理
-  if (env.isWechat) {
+  // 配置的受限环境：抛结构化拦截错误让上层处理（默认微信/企微）
+  if (matchesDownloadBlockedEnvironment(env, options.blockedEnvironments)) {
     const err = new DownloadBlockedError({ url, filename, env })
     onError?.(err)
     throw err

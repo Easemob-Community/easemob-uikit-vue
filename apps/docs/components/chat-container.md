@@ -245,6 +245,36 @@ const chatConfig = {
 
 > H5 长按弹出的 ActionSheet 面板默认把高频操作（引用/复制/转发/下载）收拢为顶部图标网格区，其余操作保持整行列表；面板带 drag handle，可在半屏（50dvh）与展开（78dvh）两档间拖拽或轻点切换，展开后列表区纵向滚动。高频集合可通过 `config.messageAction.gridActionTypes` 自定义（传 `[]` 关闭网格分区），PC 右键菜单不受网格分区影响。
 
+## 下载接管与受限环境
+
+`config.messageAction.downloadBlocked` 统一配置文件、视频、图片预览及文件操作菜单的下载策略。`handler` 在所有环境下先于浏览器下载执行，返回 `true` 表示业务已接管，返回 `false` 表示继续 UIKit 默认链路，支持同步或异步函数。
+
+App WebView 可在 handler 中调用原生保存能力：
+
+```ts
+const chatConfig: ChatConfig = {
+  messageAction: {
+    downloadBlocked: {
+      mode: 'guide',
+      environments: ['wechat', 'wecom', 'ios', 'android'],
+      handler: async ({ url, filename }) => {
+        const appBridge = (window as any).AppBridge
+        if (!appBridge?.saveFile)
+          return false
+
+        await appBridge.saveFile({ url, filename })
+        return true
+      },
+    },
+  },
+}
+```
+
+- `handler`：原生保存成功后返回 `true`，不会再执行 `fetch`、`window.open` 或锚点下载，也不显示 UIKit 成功提示；保存失败应抛错，UIKit 显示下载失败且不会自动重试浏览器下载。
+- `mode`：内置提示方式，`'guide'`（默认）为浏览器打开引导，`'toast'` 为轻提示。
+- `environments`：阻止浏览器下载并进入内置提示的环境，默认 `['wechat']`。可选 `'wechat' | 'wecom' | 'ios' | 'android' | 'pc' | 'mobile'`，传 `[]` 表示不主动拦截任何环境。
+- 自定义 App 宿主可传 matcher，例如 `environments: () => Boolean((window as any).AppBridge)`；优先检测原生桥能力，无需依赖 UIKit 内置 UA 名单。
+
 ## 用户名片操作显隐
 
 通过 `config.userCard` 可单独控制内置用户名片中的备注、删除、拉黑与加好友入口，无需使用 `#user-card` 插槽重写弹窗。以下配置让好友名片只保留「发消息」，并隐藏群聊陌生人名片中的「加好友」：

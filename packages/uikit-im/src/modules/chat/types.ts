@@ -1,5 +1,5 @@
 import type {
-  DownloadBlockedContext,
+  DownloadBlockedConfig,
   EmojiStickerItem,
   EmojiStickerPack,
   EmojiTabsPosition,
@@ -35,13 +35,7 @@ export type TimeDisplayStrategy = boolean | 'always' | 'hover'
 /** 消息状态展示风格 */
 export type MessageStatusStyle = 'classic' | 'capsule'
 
-/**
- * 下载被环境拦截（微信/企微内嵌等不支持直接下载）时的接管回调。
- * 接入方可自绘引导弹层/跳转自有引导页；返回 Promise 时 UIKit 不等待其结果。
- * / Callback to fully take over handling when a download is blocked by the
- * environment (e.g. WeChat/WeCom webview). UIKit does not await its result.
- */
-export type DownloadBlockedHandler = (ctx: DownloadBlockedContext) => void | Promise<void>
+export type { DownloadBlockedConfig, DownloadBlockedEnvironment, DownloadBlockedEnvironmentMatcher, DownloadBlockedHandler, DownloadBlockedMode } from '@easemob-community/uikit-core'
 
 /** 消息状态展示配置 */
 export interface MessageStatusConfig {
@@ -317,15 +311,13 @@ export interface ChatConfig {
      */
     gridActionTypes?: MessageActionType[]
     /**
-     * 下载被环境拦截（微信/企微内嵌等不支持直接下载）时的处理，默认 'guide'：
-     * - 'guide'：弹内置「浏览器打开下载引导」弹层（自动复制链接 + 分端指引）
-     * - 'toast'：toast 提示「请在浏览器中打开以下载文件」（旧行为）
-     * - 函数：完全接管（自绘引导弹层 / 跳转自有引导页），见 DownloadBlockedHandler
-     * / How to handle downloads blocked by the environment (WeChat/WeCom webview).
-     * Default 'guide' shows the built-in open-in-browser guide dialog; 'toast' keeps the legacy hint;
-     * pass a function to fully take over.
+     * 通用下载策略：handler 在所有环境前置执行，true 接管、false 回落；
+     * mode 配置内置 guide/toast，environments 配置触发内置提示的环境（默认微信）。
+     * / Unified download strategy: handler runs before UIKit in every environment;
+     * true takes over and false falls back. mode selects guide/toast and environments
+     * selects where built-in blocked-download feedback is shown (default WeChat).
      */
-    downloadBlocked?: 'guide' | 'toast' | DownloadBlockedHandler
+    downloadBlocked?: DownloadBlockedConfig
   }
   /** 群已读回执配置 */
   groupReadReceipt?: {

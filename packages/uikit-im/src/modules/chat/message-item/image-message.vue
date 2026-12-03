@@ -6,7 +6,7 @@ import { INJECTION_KEY } from '@easemob-community/uikit-core'
 import { MESSAGE_EXT_KEY, MESSAGE_STATUS } from '@easemob-community/uikit-core'
 import { useLocale } from '@easemob-community/uikit-core'
 import { EmIcon as Icon, EmImageViewer as ImageViewer } from '@easemob-community/uikit-core'
-import type { ImageMessageBody, UiMessage } from '@easemob-community/uikit-core'
+import type { DownloadBlockedConfig, ImageMessageBody, UiMessage } from '@easemob-community/uikit-core'
 import type { BubbleShape } from '../types'
 
 export interface ImageMessageProps {
@@ -17,6 +17,9 @@ const props = defineProps<ImageMessageProps>()
 
 const themeStore = useThemeStore()
 const { t } = useLocale()
+
+/** 通用下载策略（config.messageAction.downloadBlocked），message-bubble-wrapper provide */
+const downloadBlocked = inject(INJECTION_KEY.DOWNLOAD_BLOCKED, computed<DownloadBlockedConfig | undefined>(() => undefined))
 
 /** 图片展示最大约束 */
 const MAX_WIDTH = 240
@@ -219,6 +222,7 @@ function onPreviewError(index: number) {
       v-model:show="isPreviewing"
       v-model:index="previewIndex"
       :srcs="previewSrcs"
+      :download-blocked="downloadBlocked"
       :show-navigator="false"
       @load-error="onPreviewError"
     >

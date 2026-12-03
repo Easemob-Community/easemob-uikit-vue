@@ -20,10 +20,11 @@
 
 ## 下载与环境
 
-- `detectEnvironment()`：返回 `DownloadEnvironment`，识别微信、iOS、Android、PC 和移动端。
+- `detectEnvironment()`：返回 `DownloadEnvironment`，识别微信、企微、iOS、Android、PC 和移动端。
+- `matchesDownloadBlockedEnvironment(env, environments?)`：按预设数组或自定义 matcher 判断是否阻止浏览器下载，默认 `['wechat']`。
 - `isCrossOrigin(url)`：判断 URL 是否跨源，非法 URL 返回 `false`。
 - `getDownloadStrategy(env?)`：返回当前环境对应的下载策略。
-- `downloadFile(options)`：按 `DownloadOptions` 下载文件，返回 `Promise<void>`；空 URL 会触发 `onError` 并抛错。
+- `downloadFile(options)`：按 `DownloadOptions` 下载文件，返回 `Promise<void>`；空 URL 会触发 `onError` 并抛错。`blockedEnvironments` 可配置受限环境，未传时保持默认微信行为。
 
 ## 浮层顺序
 
