@@ -81,6 +81,7 @@ export const CORE_UIKIT_CONTEXT_KEY: InjectionKey<CoreUIKitContext> = Symbol('ui
 
 const defaultFeatures: UIKitFeatures = {
   enableContact: true,
+  enableContactRelationshipCheck: false,
   enableBlocklist: true,
   enablePresence: true,
   presenceStrangerMode: 'none',
@@ -389,7 +390,7 @@ export function useCoreUIKitProvider(
     // 连接配置快照：事件层（群解散删会话等）读取 deleteConversationOnGroupDestroyed
     const rawClient = adapter.client as { deleteConversationOnGroupDestroyed?: boolean } | null | undefined
     stores.client.setClient({
-      deleteConversationOnGroupDestroyed: rawClient?.deleteConversationOnGroupDestroyed ?? true,
+      deleteConversationOnGroupDestroyed: rawClient?.deleteConversationOnGroupDestroyed ?? false,
     })
     subscribeAdapterEvents()
     // 场景层挂钩（如 chatroom 注册场景事件），返回的 dispose 随生命周期清理

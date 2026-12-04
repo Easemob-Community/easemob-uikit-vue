@@ -51,6 +51,8 @@ function makeStores(options: {
       conversationList: [],
       deleteConversation: vi.fn(),
       updateConversation: vi.fn(),
+      setGroupConversationLifecycle: vi.fn(),
+      clearGroupConversationLifecycle: vi.fn(),
     },
     contact: {
       contactList,
@@ -161,24 +163,33 @@ describe('createMultiDeviceGroupHandler', () => {
     expect(stores.contact.updateInviteStatus).toHaveBeenCalledWith('g1', 'accepted')
   })
 
-  it('群组 LEAVE 移除群并删除会话与本地消息', () => {
+  it('群组 LEAVE 写入 left 且保留会话与本地消息', () => {
     const { stores, groupList } = makeStores({ groups: [{ groupId: 'g1', groupName: 'g1' } as UiGroup] })
     createMultiDeviceGroupHandler(stores)(makeGroupEvent({ operation: 'GROUP_LEAVE' }))
     expect(groupList).toHaveLength(0)
-    expect(stores.conversation.deleteConversation).toHaveBeenCalledWith('g1')
-    expect(stores.message.clearConversationMessages).toHaveBeenCalledWith('g1')
+    expect(stores.conversation.setGroupConversationLifecycle).toHaveBeenCalledWith('g1', 'left', 'event')
+    expect(stores.conversation.deleteConversation).not.toHaveBeenCalled()
+    expect(stores.message.clearConversationMessages).not.toHaveBeenCalled()
   })
 
-  it('群组 DESTROY 尊重 deleteConversationOnGroupDestroyed 配置', () => {
-    const keep = makeStores({ groups: [{ groupId: 'g1' } as UiGroup], deleteConversationOnGroupDestroyed: false })
+  it('群组 DESTROY 默认保留，显式旧配置才清理会话', () => {
+    const keep = makeStores({ groups: [{ groupId: 'g1' } as UiGroup] })
     createMultiDeviceGroupHandler(keep.stores)(makeGroupEvent({ operation: 'GROUP_DESTROY' }))
     expect(keep.groupList).toHaveLength(0)
+    expect(keep.stores.conversation.setGroupConversationLifecycle).toHaveBeenCalledWith('g1', 'destroyed', 'event')
     expect(keep.stores.conversation.deleteConversation).not.toHaveBeenCalled()
+    expect(keep.stores.message.clearConversationMessages).not.toHaveBeenCalled()
 
-    const remove = makeStores({ groups: [{ groupId: 'g1' } as UiGroup] })
+    const remove = makeStores({ groups: [{ groupId: 'g1' } as UiGroup], deleteConversationOnGroupDestroyed: true })
     createMultiDeviceGroupHandler(remove.stores)(makeGroupEvent({ operation: 'GROUP_DESTROY' }))
     expect(remove.stores.conversation.deleteConversation).toHaveBeenCalledWith('g1')
     expect(remove.stores.message.clearConversationMessages).toHaveBeenCalledWith('g1')
+  })
+
+  it('群组 JOIN 清除旧终态', () => {
+    const { stores } = makeStores()
+    createMultiDeviceGroupHandler(stores)(makeGroupEvent({ operation: 'GROUP_JOIN' }))
+    expect(stores.conversation.clearGroupConversationLifecycle).toHaveBeenCalledWith('g1')
   })
 
   it('群组 KICK 移除成员并递减成员数', () => {

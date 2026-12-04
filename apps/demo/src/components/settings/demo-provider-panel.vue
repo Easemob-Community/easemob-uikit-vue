@@ -10,6 +10,7 @@ import './demo-settings-common.css'
 
 interface Props {
   enableContact: boolean
+  enableContactRelationshipCheck: boolean
   enableBlocklist: boolean
   enablePresence: boolean
   enableDraft: boolean
@@ -22,6 +23,7 @@ const props = defineProps<Props>()
 
 const emit = defineEmits<{
   (e: 'update:enableContact', v: boolean): void
+  (e: 'update:enableContactRelationshipCheck', v: boolean): void
   (e: 'update:enableBlocklist', v: boolean): void
   (e: 'update:enablePresence', v: boolean): void
   (e: 'update:enableDraft', v: boolean): void
@@ -32,6 +34,9 @@ const emit = defineEmits<{
 
 function onEnableContact(e: Event) {
   emit('update:enableContact', (e.target as HTMLInputElement).checked)
+}
+function onEnableContactRelationshipCheck(e: Event) {
+  emit('update:enableContactRelationshipCheck', (e.target as HTMLInputElement).checked)
 }
 function onEnableBlocklist(e: Event) {
   emit('update:enableBlocklist', (e.target as HTMLInputElement).checked)
@@ -68,6 +73,14 @@ function onUseCustomDataSource(e: Event) {
             @change="onEnableContact"
           >
           <span>好友列表与好友事件（enableContact）</span>
+        </label>
+        <label class="demo-check">
+          <input
+            type="checkbox"
+            :checked="props.enableContactRelationshipCheck"
+            @change="onEnableContactRelationshipCheck"
+          >
+          <span>单聊发送校验好友关系（enableContactRelationshipCheck，默认关闭）</span>
         </label>
         <label class="demo-check">
           <input

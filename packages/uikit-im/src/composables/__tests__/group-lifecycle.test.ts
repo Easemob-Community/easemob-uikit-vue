@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   destroyGroup: vi.fn(),
   deleteConversation: vi.fn(),
   clearConversationMessages: vi.fn(),
+  setLifecycle: vi.fn(),
   client: {
     client: null as { deleteConversationOnGroupDestroyed?: boolean } | null,
   },
@@ -32,6 +33,7 @@ vi.mock('../use-uikit', () => ({
       conversation: {
         currentConversationId: 'other-cvs',
         deleteConversation: mocks.deleteConversation,
+        setGroupConversationLifecycle: mocks.setLifecycle,
       },
       message: {
         clearConversationMessages: mocks.clearConversationMessages,
@@ -40,15 +42,6 @@ vi.mock('../use-uikit', () => ({
     },
   }),
 }))
-
-function expectCleanup() {
-  expect(mocks.deleteConversation).toHaveBeenCalledOnce()
-  expect(mocks.deleteConversation).toHaveBeenCalledWith('g1')
-  expect(mocks.clearConversationMessages).toHaveBeenCalledOnce()
-  expect(mocks.clearConversationMessages).toHaveBeenCalledWith('g1')
-  expect(mocks.deleteConversation.mock.invocationCallOrder[0])
-    .toBeLessThan(mocks.clearConversationMessages.mock.invocationCallOrder[0]!)
-}
 
 function expectNoCleanup() {
   expect(mocks.deleteConversation).not.toHaveBeenCalled()
@@ -62,40 +55,39 @@ beforeEach(() => {
   mocks.client.client = null
 })
 
-describe('useGroup 群生命周期会话清理', () => {
-  it('退群成功后只清理目标群，不读取或清理其他当前会话', async () => {
+describe('useGroup 群生命周期会话保留', () => {
+  it('退群成功后写入 left 并保留会话与消息', async () => {
     await useGroup().leaveGroup('g1')
 
     expect(mocks.leaveGroup).toHaveBeenCalledWith('g1')
-    expectCleanup()
-    expect(mocks.leaveGroup.mock.invocationCallOrder[0])
-      .toBeLessThan(mocks.deleteConversation.mock.invocationCallOrder[0]!)
+    expect(mocks.setLifecycle).toHaveBeenCalledWith('g1', 'left', 'local-action')
+    expectNoCleanup()
   })
 
-  it.each([true, undefined])('解散配置为 %s 时清理目标群会话', async (deleteConversationOnGroupDestroyed) => {
+  it.each([false, undefined])('解散配置为 %s 时写入 destroyed 且保留会话', async (deleteConversationOnGroupDestroyed) => {
     mocks.client.client = { deleteConversationOnGroupDestroyed }
 
     await useGroup().destroyGroup('g1')
 
-    expect(mocks.destroyGroup).toHaveBeenCalledWith('g1')
-    expectCleanup()
-    expect(mocks.destroyGroup.mock.invocationCallOrder[0])
-      .toBeLessThan(mocks.deleteConversation.mock.invocationCallOrder[0]!)
-  })
-
-  it('显式配置解散后保留会话时不清理', async () => {
-    mocks.client.client = { deleteConversationOnGroupDestroyed: false }
-
-    await useGroup().destroyGroup('g1')
-
-    expect(mocks.destroyGroup).toHaveBeenCalledWith('g1')
+    expect(mocks.setLifecycle).toHaveBeenCalledWith('g1', 'destroyed', 'local-action')
     expectNoCleanup()
   })
 
-  it.each(['leaveGroup', 'destroyGroup'] as const)('%s 失败时保留会话并向外抛错', async (method) => {
+  it('显式开启旧解散删除配置时仍执行兼容清理', async () => {
+    mocks.client.client = { deleteConversationOnGroupDestroyed: true }
+
+    await useGroup().destroyGroup('g1')
+
+    expect(mocks.setLifecycle).toHaveBeenCalledWith('g1', 'destroyed', 'local-action')
+    expect(mocks.deleteConversation).toHaveBeenCalledWith('g1')
+    expect(mocks.clearConversationMessages).toHaveBeenCalledWith('g1')
+  })
+
+  it.each(['leaveGroup', 'destroyGroup'] as const)('%s 失败时不写终态且保留会话', async (method) => {
     mocks[method].mockRejectedValueOnce(new Error('network failed'))
 
     await expect(useGroup()[method]('g1')).rejects.toThrow('network failed')
+    expect(mocks.setLifecycle).not.toHaveBeenCalled()
     expectNoCleanup()
   })
 })

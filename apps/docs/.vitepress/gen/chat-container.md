@@ -233,6 +233,7 @@
 
 | 属性                | 类型                                                                                                     | 默认值 | 说明                                                                                                                                                                                                                                               |
 | --- | --- | --- | --- |
+| restriction       | `ConversationRestrictionConfig`                                                                        | —   | 群终态/非好友限制提示配置 / Group-terminal and non-contact restriction presentation                                                                                                                                                                          |
 | mode              | `InputMode`                                                                                            | —   | 输入框模式，默认 'simple'                                                                                                                                                                                                                                |
 | style             | `InputStyle`                                                                                           | —   | 输入框工具栏位置，默认 'toolbar-top'（工具栏在上、输入框在下）；'toolbar-bottom' 为工具栏在下、输入框在上                                                                                                                                                                             |
 | features          | <a class="config-ref" href="#config-input-features"><strong>功能开关</strong></a>                          | —   | 功能开关                                                                                                                                                                                                                                             |
@@ -252,6 +253,13 @@
 | stickerPacks      | `EmojiStickerPack[]`                                                                                   | —   | 表情包（sticker/GIF）配置，默认 [] 不展示表情包 tab；以图片消息发送并打 ext.isSticker 标记，按表情渲染、不启用图片预览 / Sticker packs shown as extra tabs in the emoji picker                                                                                                             |
 | stickerExt        | `StickerExtResolver`                                                                                   | —   | 追加业务 sticker ext；UIKit 不约定业务编码或文案 / Append business-specific sticker ext without defining codes or labels                                                                                                                                        |
 | emoji             | <a class="config-ref" href="#config-input-emoji"><strong>Emoji 面板配置 / Emoji picker config</strong></a> | —   | Emoji 面板配置 / Emoji picker config                                                                                                                                                                                                                 |
+
+#### config.input.restriction {#config-input-restriction}
+
+| 属性         | 类型                                                                         | 默认值 | 说明                                                                                                                |
+| --- | --- | --- | --- |
+| show       | `boolean`                                                                  | —   | 是否显示限制提示，默认 true；隐藏后发送限制仍然生效 / Whether to show the restriction message; hiding it does not bypass the send policy |
+| renderText | `(context: ConversationRestrictionContext) => string \| null \| undefined` | —   | 自定义限制文案；返回空值时回落内置文案 / Custom restriction copy; empty results fall back to the built-in copy                       |
 
 #### config.input.features {#config-input-features}
 

@@ -5,6 +5,7 @@ import type { UiMessage } from '@easemob-community/uikit-core'
 import { useUIKit } from '../../../composables/use-uikit'
 import { useGroupStore } from '../../../store/group'
 import { resolveTranslateLang } from '../../../composables/use-message-actions'
+import { isTerminalGroupConversation } from '../../../composables/conversation-send-policy'
 import MessageActionMenu from '../message-action-menu/message-action-menu.vue'
 import type { ChatConfig, MessageActionEvent, MessageActionItem, MessageActionType } from '../types'
 
@@ -24,7 +25,7 @@ const slots = useSlots()
 const { t } = useLocale()
 const { isMobile } = useViewport()
 const { show: showToast } = useToast()
-const { domains, capabilities } = useUIKit()
+const { domains, capabilities, stores } = useUIKit()
 const groupStore = useGroupStore()
 
 /** 触发元素引用 */
@@ -82,6 +83,7 @@ onMounted(() => {
   if (
     props.message.conversationType === CONVERSATION_TYPE.GROUPCHAT
     && groupId
+    && !isTerminalGroupConversation(groupId, stores)
     && !groupStore.getGroupById(groupId)
     && !triedFetchRole.value
   ) {

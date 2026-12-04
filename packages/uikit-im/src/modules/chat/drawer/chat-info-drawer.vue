@@ -28,6 +28,7 @@ import ChatInfoDrawerMembers from './chat-info-drawer-members.vue'
 import ChatInfoDrawerFieldEditModal from './chat-info-drawer-field-edit-modal.vue'
 import ChatInfoDrawerMemberRemoveModal from './chat-info-drawer-member-remove-modal.vue'
 import ChatDrawer from './chat-drawer.vue'
+import { resolveConversationDrawerCapabilities } from './chat-info-drawer-capabilities'
 
 const props = withDefaults(defineProps<ChatInfoDrawerProps>(), {
   groupManagementDisplayMode: 'drawer',
@@ -333,11 +334,17 @@ const memberCount = computed(() =>
   group.value?.memberCount ?? members.value.length,
 )
 
+const isTerminalGroup = computed(() => {
+  const id = props.conversation?.id
+  return Boolean(id && props.isGroup && stores.conversation.getGroupConversationLifecycle(id))
+})
+const drawerCapabilities = computed(() => resolveConversationDrawerCapabilities(isTerminalGroup.value))
+
 const loadingGroup = ref(false)
 
 async function loadGroupData() {
   const id = groupId.value
-  if (!id)
+  if (!id || isTerminalGroup.value)
     return
   loadingGroup.value = true
   try {
@@ -368,6 +375,14 @@ watch(
   },
   { immediate: true },
 )
+
+watch(isTerminalGroup, (terminal) => {
+  if (terminal) {
+    activePage.value = null
+    fieldEditModal.value.show = false
+    showMemberRemoveModal.value = false
+  }
+})
 
 /** 弹窗状态 */
 const confirmModal = ref<{
@@ -876,7 +891,7 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
           </div>
         </div>
 
-        <template v-else>
+        <template v-else-if="!isTerminalGroup">
           <!-- 群聊：成员区（label + 假搜索框 + 网格 + 查看全部） -->
           <div class="chat-info-drawer__section-group">
             <div class="chat-info-drawer__section-label-row">
@@ -963,6 +978,13 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
           </div>
         </template>
 
+        <div v-else class="chat-info-drawer__member-strip">
+          <div class="chat-info-drawer__strip-cell">
+            <Avatar :name="displayName" :src="displayAvatar" :size="48" />
+            <span class="chat-info-drawer__strip-name">{{ displayName }}</span>
+          </div>
+        </div>
+
         <!-- 会话设置：消息搜索 / 群文件 / 免打扰 / 置顶（单群通用，conversation 级状态） -->
         <slot name="drawer-settings" v-bind="drawerSlotScope">
           <div class="chat-info-drawer__settings">
@@ -976,7 +998,7 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
               @click="onOpenMessageSearch"
             />
             <Cell
-              v-if="isGroup"
+              v-if="isGroup && !isTerminalGroup"
               :title="t('group.management.sharedFiles', '群文件')"
               size="compact"
               show-arrow
@@ -984,7 +1006,7 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
               :inset-hover="false"
               @click="activePage = 'files'"
             />
-            <Cell :title="t('chat.info.conversationMute')" size="compact" border="bottom" :clickable="false" :inset-hover="false">
+            <Cell v-if="drawerCapabilities.showMute" :title="t('chat.info.conversationMute')" size="compact" border="bottom" :clickable="false" :inset-hover="false">
               <template #trailing>
                 <!-- 不在请求中禁用开关（避免鼠标悬停时闪现 not-allowed 光标）；
                      重复点击由 onToggleMute 内的 in-flight 守卫拦截，失败时状态自然回弹 -->
@@ -994,7 +1016,7 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
                 />
               </template>
             </Cell>
-            <Cell :title="t('chat.info.conversationPin')" size="compact" border="bottom" :clickable="false" :inset-hover="false">
+            <Cell v-if="drawerCapabilities.showPin" :title="t('chat.info.conversationPin')" size="compact" border="bottom" :clickable="false" :inset-hover="false">
               <template #trailing>
                 <Switch
                   :model-value="conversationPinned"
@@ -1058,7 +1080,7 @@ const drawerSlotScope = computed<ChatInfoDrawerSlotScope>(() => ({
           </Button>
           <!-- 群聊：退出/解散（与清空/删除同款灰底胶囊，破坏性操作灰底默认文字色，走现有 confirm Modal） -->
           <Button
-            v-if="isGroup"
+            v-if="isGroup && !isTerminalGroup"
             type="default"
             block
             class="chat-info-drawer__pill-btn"

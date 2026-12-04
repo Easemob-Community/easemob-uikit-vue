@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { CONVERSATION_TYPE, NOTICE_EVENT_TYPE, insertChatNotice, useLocale } from '@easemob-community/uikit-core'
+import { CONVERSATION_TYPE, GROUP_CONVERSATION_STATUS, NOTICE_EVENT_TYPE, insertChatNotice, useLocale } from '@easemob-community/uikit-core'
 import type { CreateGroupParams, GroupMemberPage, UiGroup, UiGroupMember } from '@easemob-community/uikit-core'
 import { useUIKit } from './use-uikit'
 
@@ -116,16 +116,17 @@ export function useGroup() {
     stores.message.clearConversationMessages(groupId)
   }
 
-  /** 离开群组，成功后删除对应会话与本地消息缓存 */
+  /** 离开群组，成功后保留对应会话并进入只读终态 */
   async function leaveGroup(groupId: string) {
     await domains.group.leaveGroup(groupId)
-    clearGroupConversation(groupId)
+    stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.LEFT, 'local-action')
   }
 
-  /** 解散群组；默认删除对应会话与本地消息缓存，尊重 deleteConversationOnGroupDestroyed 配置 */
+  /** 解散群组；默认保留会话与历史，显式旧配置可恢复自动清理 */
   async function destroyGroup(groupId: string) {
     await domains.group.destroyGroup(groupId)
-    if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+    stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.DESTROYED, 'local-action')
+    if (stores.client.client?.deleteConversationOnGroupDestroyed === true) {
       clearGroupConversation(groupId)
     }
   }

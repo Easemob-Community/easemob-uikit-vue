@@ -25,6 +25,7 @@ interface Props {
   /** 是否移动端（影响弹出方向与导航形态） */
   isMobile: boolean
   enableContact: boolean
+  enableContactRelationshipCheck: boolean
   enableBlocklist: boolean
   enablePresence: boolean
   enableDraft: boolean
@@ -38,6 +39,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'update:show', v: boolean): void
   (e: 'update:enableContact', v: boolean): void
+  (e: 'update:enableContactRelationshipCheck', v: boolean): void
   (e: 'update:enableBlocklist', v: boolean): void
   (e: 'update:enablePresence', v: boolean): void
   (e: 'update:enableDraft', v: boolean): void
@@ -129,6 +131,7 @@ function close() {
           <DemoProviderPanel
             v-else-if="activeCategory === 'provider'"
             :enable-contact="props.enableContact"
+            :enable-contact-relationship-check="props.enableContactRelationshipCheck"
             :enable-blocklist="props.enableBlocklist"
             :enable-presence="props.enablePresence"
             :enable-draft="props.enableDraft"
@@ -136,6 +139,7 @@ function close() {
             :enable-typing="props.enableTyping"
             :use-custom-data-source="props.useCustomDataSource"
             @update:enable-contact="(v: boolean) => emit('update:enableContact', v)"
+            @update:enable-contact-relationship-check="(v: boolean) => emit('update:enableContactRelationshipCheck', v)"
             @update:enable-blocklist="(v: boolean) => emit('update:enableBlocklist', v)"
             @update:enable-presence="(v: boolean) => emit('update:enablePresence', v)"
             @update:enable-draft="(v: boolean) => emit('update:enableDraft', v)"
@@ -173,6 +177,7 @@ function close() {
           <DemoProviderPanel
             v-else-if="activeCategory === 'provider'"
             :enable-contact="props.enableContact"
+            :enable-contact-relationship-check="props.enableContactRelationshipCheck"
             :enable-blocklist="props.enableBlocklist"
             :enable-presence="props.enablePresence"
             :enable-draft="props.enableDraft"
@@ -180,6 +185,7 @@ function close() {
             :enable-typing="props.enableTyping"
             :use-custom-data-source="props.useCustomDataSource"
             @update:enable-contact="(v: boolean) => emit('update:enableContact', v)"
+            @update:enable-contact-relationship-check="(v: boolean) => emit('update:enableContactRelationshipCheck', v)"
             @update:enable-blocklist="(v: boolean) => emit('update:enableBlocklist', v)"
             @update:enable-presence="(v: boolean) => emit('update:enablePresence', v)"
             @update:enable-draft="(v: boolean) => emit('update:enableDraft', v)"

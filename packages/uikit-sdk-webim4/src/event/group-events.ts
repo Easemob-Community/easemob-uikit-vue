@@ -1,6 +1,6 @@
 import type { EasemobChat } from 'easemob-websdk-4'
 import type { UiContactInvite, UiGroup, UserInfo } from '@easemob-community/uikit-sdk-contract'
-import { CONVERSATION_TYPE, GROUP_MEMBER_ROLE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
+import { CONVERSATION_TYPE, GROUP_CONVERSATION_STATUS, GROUP_MEMBER_ROLE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
 import { getEventHandlerDeps } from './deps'
 import type { EventStores } from './types'
 
@@ -99,6 +99,7 @@ export function createGroupHandlers(stores: EventStores): Partial<EasemobChat.Ev
 
   /** 自己被拉进群/申请通过后的通用收尾：更新邀请状态 + 确保群在列表 */
   function handleSelfJoined(groupId: string, groupName?: string) {
+    stores.conversation.clearGroupConversationLifecycle(groupId)
     if (stores.contact.getInvite(groupId)) {
       stores.contact.updateInviteStatus(groupId, 'accepted')
     }
@@ -198,10 +199,9 @@ export function createGroupHandlers(stores: EventStores): Partial<EasemobChat.Ev
         // 4.24.3 起 payload.userId 标识被移出者；无 userId（旧包）按仅当事人收的语义回落为「自己」
         const removedUserId = payload.userId || currentUser
         if (removedUserId === currentUser) {
-          // 自己被移出群（或被加入黑名单）：移除群 + 删会话 + 清消息
+          // 自己被移出群（或被加入黑名单）：保留会话与历史，以终态驱动只读 UI
           stores.group.removeGroup(groupId)
-          stores.conversation.deleteConversation(groupId)
-          stores.message.clearConversationMessages(groupId)
+          stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.REMOVED, 'event')
         }
         else {
           // 其他成员被移出：只减成员数，不动群/会话
@@ -271,8 +271,9 @@ export function createGroupHandlers(stores: EventStores): Partial<EasemobChat.Ev
       }
       case 'destroy': {
         stores.group.removeGroup(groupId)
-        // 群被解散：按 SDK 初始化配置 deleteConversationOnGroupDestroyed 决定是否删除会话并清空本地消息
-        if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+        stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.DESTROYED, 'event')
+        // 默认保留会话与历史；仅显式旧配置执行兼容清理。
+        if (stores.client.client?.deleteConversationOnGroupDestroyed === true) {
           stores.conversation.deleteConversation(groupId)
           stores.message.clearConversationMessages(groupId)
         }

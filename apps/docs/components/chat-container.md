@@ -165,6 +165,33 @@ const chatConfig = {
 - **`maxHeight`**：默认 `150`，仅限制 textarea 内容区高度，不包含工具栏、引用条、附件区和卡片边框。
 - **手动调整**：拖拽或展开后优先使用手动高度，收起后恢复当前内容的自适应高度；普通输入增高不会触发展开状态。
 
+## 群终态与历史查看
+
+退群、被移出或群解散后，UIKit 默认保留会话与历史消息，并将默认输入区替换为只读终态条。终态按 appKey + userId 持久化，刷新后可恢复；用户仍可通过既有会话菜单或抽屉显式删除会话，终态条本身不提供删除按钮。
+
+已知终态的会话不再请求群详情、成员列表、公告或群资料补全，但漫游历史和历史发送者用户资料仍可加载。删除会话不会清除群终态，重新入群后恢复发送。
+
+静默移出没有事件时，可在发送返回明确的“不在群内”错误后进入只读终态；普通网络错误不会触发。批量群状态接口接入前，无法保证在用户未发送时主动发现所有静默移出。
+
+单聊删好友不删除会话。是否主动限制非好友发送由 Provider 的 `enableContactRelationshipCheck` 控制，默认关闭。
+
+终态提示可通过 `chatConfig.input.restriction` 隐藏或自定义文案。`show: false` 只隐藏提示，不会绕过发送限制；`renderText` 返回空值时回落内置文案。
+
+```ts
+const chatConfig = {
+  input: {
+    restriction: {
+      show: true,
+      renderText: ({ conversationId, restriction }) => {
+        if (restriction.kind === 'group' && restriction.status === 'removed')
+          return '你已不在该群，可继续查看聊天记录'
+        return undefined
+      },
+    },
+  },
+}
+```
+
 ## API
 
 <!-- @include: ../.vitepress/gen/chat-container.md -->

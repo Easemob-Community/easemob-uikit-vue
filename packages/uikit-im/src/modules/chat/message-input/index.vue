@@ -10,6 +10,8 @@ import { useUIKit } from '../../../composables/use-uikit'
 import { provideMessageInputPluginContext } from '../../../composables/use-chat-plugin'
 import { isDraftPreviewUrlRetained, useConversation } from '../../../composables/use-conversation'
 import MentionPicker from '../mention/mention-picker.vue'
+import ConversationRestrictionBar from '../conversation-restriction-bar.vue'
+import type { ConversationInputRestriction } from '../../../composables/conversation-send-policy'
 import QuoteBar from '../quote/quote-bar.vue'
 import type { ChatConfig, ChatSendHooks, MentionContact } from '../types'
 import H5Input from '../h5-input/h5-input.vue'
@@ -38,6 +40,8 @@ export interface MessageInputProps {
   mentionContacts?: MentionContact[]
   /** 当前群是否全员禁言 */
   muted?: boolean
+  /** 当前会话的发送限制；设置后替换默认输入主体 / Conversation send restriction replacing the default input body */
+  restriction?: ConversationInputRestriction
 }
 
 export interface MessageInputEmits {
@@ -1090,7 +1094,7 @@ defineExpose({
 
     <!-- 编辑条：优先于引用条 -->
     <EditingBar
-      v-if="editingMessage"
+      v-if="!props.restriction && editingMessage"
       :message="editingMessage"
       @close="handleCancelEdit"
     />
@@ -1098,15 +1102,22 @@ defineExpose({
     <!-- 引用条（simple 模式工具栏在上时移到输入框下方，见底部 QuoteBar；
          顶部展示且展开角标在场时右侧预留 28px，避免关闭 × 与角标重叠） -->
     <QuoteBar
-      v-if="!editingMessage && quotedMessage && !quoteBelowInput"
+      v-if="!props.restriction && !editingMessage && quotedMessage && !quoteBelowInput"
       :class="{ 'message-input__quote--corner': showSimpleExpandBtn }"
       :message="quotedMessage"
       @close="clearQuote"
     />
 
+    <ConversationRestrictionBar
+      v-if="props.restriction && currentConversation"
+      :restriction="props.restriction"
+      :conversation-id="currentConversation.id"
+      :config="inputConfig?.restriction"
+    />
+
     <!-- 移动端：微信式 H5 输入区（表情/更多面板在其内部展开，键盘高度 padding 也在其内部处理） -->
     <H5Input
-      v-if="isMobile"
+      v-if="!props.restriction && isMobile"
       ref="h5InputRef"
       :config="inputConfig"
       :enable-mention="enableMention"
@@ -1133,7 +1144,7 @@ defineExpose({
 
     <!-- 简单输入框 -->
     <SimpleInput
-      v-else-if="inputMode === 'simple'"
+      v-else-if="!props.restriction && inputMode === 'simple'"
       ref="simpleInputRef"
       :config="inputConfig"
       :enable-mention="enableMention"
@@ -1167,7 +1178,7 @@ defineExpose({
 
     <!-- 富文本输入框 -->
     <RichInput
-      v-else
+      v-else-if="!props.restriction"
       ref="richInputRef"
       :config="inputConfig"
       :enable-mention="enableMention"

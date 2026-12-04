@@ -20,6 +20,8 @@ export interface GroupProfileBackfillDeps {
   fetchGroupInfoList?: (groupIds: string[]) => Promise<UiGroup[]>
   /** 批量请求分片大小，默认 50（对齐 SDK 会话同步群详情兜底的批量口径） */
   batchSize?: number
+  /** 是否跳过该群（已退出/被移出/解散等终态） */
+  shouldSkipGroup?: (groupId: string) => boolean
   /** 已发起过拉取的群 id 集合：成功保留（避免对本无头像的群反复拉取）、失败移除（允许重试）、登出清空 */
   requested: Set<string>
   /** 拉取失败回调（告警日志等），参数为本次失败的群 id 列表 */
@@ -44,7 +46,7 @@ export function backfillGroupConversationProfiles(
 ): void {
   const pendingIds: string[] = []
   for (const cvs of conversations) {
-    if (cvs.type !== CONVERSATION_TYPE.GROUPCHAT)
+    if (cvs.type !== CONVERSATION_TYPE.GROUPCHAT || deps.shouldSkipGroup?.(cvs.id))
       continue
     const nameMissing = !cvs.name || cvs.name === cvs.id
     if (cvs.avatar && !nameMissing)
@@ -94,17 +96,20 @@ export function backfillGroupConversationProfiles(
     shards.push(pendingIds.slice(i, i + batchSize))
   void (async () => {
     for (const shard of shards) {
+      const activeShard = shard.filter(groupId => !deps.shouldSkipGroup?.(groupId))
+      if (activeShard.length === 0)
+        continue
       try {
-        const list = await fetchBatch(shard)
+        const list = await fetchBatch(activeShard)
         for (const info of list)
           applyFetchedGroup(deps, info.groupId, info)
         // 服务端未返回的群（无权限/已解散等）保留已请求标记：不随下轮重试，也无需操作
       }
       catch (err) {
         // 整批失败：移出已请求集合，允许随下次列表变化重试
-        for (const groupId of shard)
+        for (const groupId of activeShard)
           deps.requested.delete(groupId)
-        deps.onError?.(shard, err)
+        deps.onError?.(activeShard, err)
       }
     }
   })()
@@ -112,6 +117,8 @@ export function backfillGroupConversationProfiles(
 
 /** 拉取成功后统一落库：群 store 补插 + 回写会话缺失的 name/avatar */
 function applyFetchedGroup(deps: GroupProfileBackfillDeps, groupId: string, info: UiGroup): void {
+  if (deps.shouldSkipGroup?.(groupId))
+    return
   // fetchGroupInfo/List 只 update 不 insert：群从未进过群 store 时补插，
   // 保证会话删除重建 / conversation-item 渲染兜底等路径也能命中群资料
   if (!deps.getGroupById(groupId))

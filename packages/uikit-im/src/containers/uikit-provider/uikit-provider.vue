@@ -19,6 +19,7 @@ const props = withDefaults(defineProps<ProviderProps>(), {
   locale: 'zh-CN',
   autoInit: true,
   enableContact: true,
+  enableContactRelationshipCheck: false,
   enableBlocklist: true,
   enablePresence: true,
   enableGroup: true,
@@ -121,6 +122,8 @@ export interface ProviderProps {
    * 是否启用好友体系（默认 true）
    */
   enableContact?: boolean
+  /** 是否在单聊发送前校验好友关系（默认 false，与环信控制台默认策略一致） / Whether to require a contact relationship before sending single-chat messages (default false) */
+  enableContactRelationshipCheck?: boolean
   /**
    * 联系人拉取模式（默认 'page'）
    * - 'page': 目前 SDK 未暴露分页游标接口，实际按全量返回处理
@@ -256,6 +259,7 @@ const config = computed<CoreUIKitInitConfig>(() => ({
 // 运行时切换 enableContact / enablePresence 等 prop 即可生效
 const features = computed<Partial<UIKitFeatures>>(() => ({
   enableContact: props.enableContact,
+  enableContactRelationshipCheck: props.enableContactRelationshipCheck,
   enableBlocklist: props.enableBlocklist,
   enablePresence: props.enablePresence,
   enableGroup: props.enableGroup,
@@ -413,6 +417,7 @@ watch(
       getGroupById: id => ctx.stores.group.getGroupById(id),
       addGroup: group => ctx.stores.group.addGroup(group),
       updateConversation: (id, patch) => ctx.stores.conversation.updateConversation(id, patch),
+      shouldSkipGroup: id => Boolean(ctx.stores.conversation.getGroupConversationLifecycle(id)),
       fetchGroupInfo: id => ctx.domains.group.fetchGroupInfo(id),
       fetchGroupInfoList: ids => ctx.domains.group.fetchGroupInfoList(ids),
       requested: groupProfileBackfillRequested,

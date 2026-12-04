@@ -24,10 +24,10 @@ function makeDeps(overrides: Partial<GroupProfileBackfillDeps> = {}) {
   const deps: GroupProfileBackfillDeps = {
     getConversation: id => conversations.get(id),
     getGroupById: id => groups.get(id),
-    addGroup: (group) => {
+    addGroup: vi.fn((group) => {
       if (!groups.has(group.groupId))
         groups.set(group.groupId, group)
-    },
+    }),
     updateConversation: (id, patch) => {
       const current = conversations.get(id)
       if (current)
@@ -38,6 +38,8 @@ function makeDeps(overrides: Partial<GroupProfileBackfillDeps> = {}) {
       return info
     }),
     requested: new Set<string>(),
+
+    shouldSkipGroup: undefined as ((groupId: string) => boolean) | undefined,
     ...overrides,
   }
   return { deps, conversations, groups }
@@ -222,5 +224,33 @@ describe('群会话资料批量聚合', () => {
 
     expect(deps.fetchGroupInfo).toHaveBeenCalledWith('g1')
     expect(deps.fetchGroupInfoList).not.toHaveBeenCalled()
+  })
+
+  it('终态群即使缺资料也不发起单拉或批量请求', async () => {
+    const { deps, conversations } = seedGroups(2)
+    deps.shouldSkipGroup = () => true
+
+    backfillGroupConversationProfiles([...conversations.values()], deps)
+    await flushMicrotasks()
+
+    expect(deps.fetchGroupInfo).not.toHaveBeenCalled()
+    expect(deps.fetchGroupInfoList).not.toHaveBeenCalled()
+    expect(deps.requested.size).toBe(0)
+  })
+
+  it('请求途中转为终态时忽略晚到响应', async () => {
+    const { deps, conversations } = seedGroups(1)
+    let terminal = false
+    deps.shouldSkipGroup = () => terminal
+    deps.fetchGroupInfo = vi.fn(async () => {
+      terminal = true
+      return { groupId: 'g1', groupName: 'late-name', avatar: 'late-avatar' }
+    })
+
+    backfillGroupConversationProfiles([...conversations.values()], deps)
+    await flushMicrotasks()
+
+    expect(deps.addGroup).not.toHaveBeenCalled()
+    expect(conversations.get('g1')?.name).not.toBe('late-name')
   })
 })

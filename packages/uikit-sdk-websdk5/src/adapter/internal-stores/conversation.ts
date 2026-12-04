@@ -1,4 +1,5 @@
 import type {
+  GroupConversationLifecycleState,
   UiConversation,
 } from '@easemob-community/uikit-sdk-contract'
 import type { EventStores } from '../../event/types'
@@ -7,6 +8,7 @@ import type { HandlersRef } from './types'
 /** 创建会话 store */
 export function createConversationStore(handlersRef: HandlersRef): EventStores['conversation'] {
   let conversationList: UiConversation[] = []
+  const groupLifecycleMap: Record<string, GroupConversationLifecycleState> = {}
   let currentConversationId: string | null = null
   let conversationsLoaded = false
 
@@ -91,6 +93,18 @@ export function createConversationStore(handlersRef: HandlersRef): EventStores['
 
     updateUnreadCount(id, count) {
       this.update(id, { unreadCount: count })
+    },
+
+    setGroupConversationLifecycle(groupId, status, source) {
+      groupLifecycleMap[groupId] = { status, source, updatedAt: Date.now() }
+    },
+
+    getGroupConversationLifecycle(groupId) {
+      return groupLifecycleMap[groupId]
+    },
+
+    clearGroupConversationLifecycle(groupId) {
+      delete groupLifecycleMap[groupId]
     },
   }
 }

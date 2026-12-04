@@ -25,7 +25,7 @@ import type {
   MultiDeviceEvent,
   UserInfo,
 } from 'easemob-websdk'
-import { CONVERSATION_TYPE, GROUP_MEMBER_ROLE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
+import { CONVERSATION_TYPE, GROUP_CONVERSATION_STATUS, GROUP_MEMBER_ROLE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
 import type { UiContactInvite, UiGroup } from '@easemob-community/uikit-sdk-contract'
 import { toUiGroup } from '../adapter/group-adapter'
 import { getEventHandlerDeps } from './deps'
@@ -109,6 +109,9 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
     },
     onAutoAcceptInvitationFromGroup: (payload) => {
       groupLog.info('onAutoAcceptInvitationFromGroup raw payload', payload)
+      stores.conversation.clearGroupConversationLifecycle(payload.groupId)
+      if (!stores.group.getGroupById(payload.groupId))
+        stores.group.addGroup({ groupId: payload.groupId, groupName: 'groupName' in payload && typeof payload.groupName === 'string' ? payload.groupName : undefined })
       stores.contact.addInvite(toUiGroupInvite(payload, 'accepted'))
     },
     onMembersJoined: (payload: GroupMembersJoinedEventPayload) => {
@@ -117,6 +120,7 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
       const currentUser = stores.client.currentUser
       const isSelfJoining = members.some(m => m.userId === currentUser)
       if (isSelfJoining) {
+        stores.conversation.clearGroupConversationLifecycle(payload.groupId)
         if (stores.contact.getInvite(payload.groupId)) {
           stores.contact.updateInviteStatus(payload.groupId, 'accepted')
         }
@@ -262,11 +266,9 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
       // 该事件只会下发给被移出的当前登录用户，因此可判定为当前用户被移出。
       const name = t('chat.notice.you')
       stores.group.removeGroup(payload.groupId)
-      // 自己被移出群：同时删除会话并清空本地消息，避免僵尸会话残留
-      // （deleteConversation 内部会在被删会话是当前会话时把 currentConversationId 置 null）
-      stores.conversation.deleteConversation(payload.groupId)
-      stores.message.clearConversationMessages(payload.groupId)
-      // 插入系统通知到群聊（在清空消息之前插入，否则用户看不到提示）
+      // 自己被移出群：保留会话与历史，以持久化终态驱动只读 UI。
+      stores.conversation.setGroupConversationLifecycle(payload.groupId, GROUP_CONVERSATION_STATUS.REMOVED, 'event')
+      // 插入系统通知到群聊
       const noticeText = t('chat.notice.userRemoved').replace('{name}', name)
       insertChatNotice(stores, payload.groupId, CONVERSATION_TYPE.GROUPCHAT, {
         eventType: NOTICE_EVENT_TYPE.USER_REMOVED,
@@ -277,13 +279,13 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
     onGroupDestroyed: (payload: GroupDestroyedEventPayload) => {
       groupLog.info('onGroupDestroyed raw payload', payload)
       stores.group.removeGroup(payload.groupId)
-      // 群被解散：按 SDK 初始化配置 deleteConversationOnGroupDestroyed 决定是否删除会话并清空本地消息，
-      // 避免 UIKit 无条件覆盖 SDK 行为。
-      if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+      stores.conversation.setGroupConversationLifecycle(payload.groupId, GROUP_CONVERSATION_STATUS.DESTROYED, 'event')
+      // 默认保留会话与历史；显式旧配置可恢复 SDK 时代的自动清理行为。
+      if (stores.client.client?.deleteConversationOnGroupDestroyed === true) {
         stores.conversation.deleteConversation(payload.groupId)
         stores.message.clearConversationMessages(payload.groupId)
       }
-      // 插入系统通知到群聊（在清空消息之前插入）
+      // 插入系统通知到群聊
       insertChatNotice(stores, payload.groupId, CONVERSATION_TYPE.GROUPCHAT, {
         eventType: NOTICE_EVENT_TYPE.GROUP_DESTROYED,
         params: {},
@@ -428,6 +430,9 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
     },
     onRequestToJoinAccepted: (payload: GroupRequestToJoinAcceptedEventPayload) => {
       groupLog.info('onRequestToJoinAccepted raw payload', payload)
+      stores.conversation.clearGroupConversationLifecycle(payload.groupId)
+      if (!stores.group.getGroupById(payload.groupId))
+        stores.group.addGroup({ groupId: payload.groupId, groupName: payload.groupName })
       // 该事件载荷只有 accepter（同意申请的管理员），没有申请人字段。
       // 取舍：收到此事件意味着当前登录用户的申请被同意，因此清除本用户
       // 在该群的 pending 申请；其他申请人的记录等待下次拉取刷新。
@@ -468,6 +473,7 @@ export function createMultiDeviceGroupHandler(stores: EventStores) {
     switch (operation) {
       case 'GROUP_CREATE':
       case 'GROUP_JOIN':
+        stores.conversation.clearGroupConversationLifecycle(groupId)
         // 我在其他设备创建/加入群：群详情不全，先以 groupId/groupName 入列（对齐 onMembersJoined 自助入群路径）
         if (!stores.group.getGroupById(groupId))
           stores.group.addGroup({ groupId, groupName: event.groupName })
@@ -475,15 +481,13 @@ export function createMultiDeviceGroupHandler(stores: EventStores) {
           stores.contact.updateInviteStatus(groupId, 'accepted')
         break
       case 'GROUP_LEAVE':
-        // 对齐本端 leaveGroup：退群后删除会话与本地消息缓存
         stores.group.removeGroup(groupId)
-        stores.conversation.deleteConversation(groupId)
-        stores.message.clearConversationMessages(groupId)
+        stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.LEFT, 'event')
         break
       case 'GROUP_DESTROY':
-        // 对齐 onGroupDestroyed：尊重 deleteConversationOnGroupDestroyed 配置
         stores.group.removeGroup(groupId)
-        if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+        stores.conversation.setGroupConversationLifecycle(groupId, GROUP_CONVERSATION_STATUS.DESTROYED, 'event')
+        if (stores.client.client?.deleteConversationOnGroupDestroyed === true) {
           stores.conversation.deleteConversation(groupId)
           stores.message.clearConversationMessages(groupId)
         }

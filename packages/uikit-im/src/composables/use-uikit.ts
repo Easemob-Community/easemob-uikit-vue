@@ -26,6 +26,8 @@ import { clearAllHistoryCursors } from './message-history-cursor'
 import { installCurrentConversationReconciler } from './current-conversation-reconciler'
 import { resetMultiSelectState } from './use-message-actions'
 import { useInvitePersistenceInternal } from './use-invite-persistence'
+import { useGroupLifecyclePersistenceInternal } from './use-group-lifecycle-persistence'
+import { resolveSdkConfig } from './provider-config'
 
 // 构建期注入：@easemob-community/uikit-im 包版本（vite define，见 vite.config.ts）
 declare const __EASEMOB_UIKIT_VERSION__: string
@@ -87,23 +89,6 @@ export interface UIKitContext {
 }
 
 export const UIKIT_CONTEXT_KEY: InjectionKey<UIKitContext> = Symbol('uikit')
-
-/**
- * 注入 IM 场景默认配置：登录后自动同步会话/联系人/群。
- * 业务方经 sdkConfig/adapterConfig 显式传入时以业务配置为准（覆盖默认）。
- * managers 默认值由 adapter 内置（WEBSDK5_MANAGERS，不含 ChatRoomManager），此处不再注入。
- */
-function resolveSdkConfig(config: CoreUIKitInitConfig): CoreUIKitInitConfig {
-  return {
-    ...config,
-    adapterConfig: {
-      // 登录后自动同步的数据类型；默认同步会话/联系人/群（SDK 默认仅 conversation）。
-      // 'contact' 依赖 UserInfoManager 的 userInfo:read 能力，'group' 依赖 GroupManager。
-      enableSyncData: ['conversation', 'contact', 'group'],
-      ...config.adapterConfig,
-    },
-  }
-}
 
 /**
  * 初始化 UIKit Provider。
@@ -290,6 +275,7 @@ export function useUIKitProvider(
   // 避免 provider 级与组件级两套独立机制导致数据不一致。
   // 使用 Internal 版本直接传入 stores，避免在 Provider 自身内部调用 useUIKit()（inject 无法在当前组件命中）
   useInvitePersistenceInternal(computed(() => ctx.features.enableInvitePersistence ?? true), stores)
+  useGroupLifecyclePersistenceInternal(stores)
 
   return ctx
 }

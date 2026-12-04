@@ -7,6 +7,8 @@ export type ContactFetchMode = 'page' | 'all'
  */
 export interface UIKitFeatures {
   enableContact: boolean
+  /** 是否在单聊发送前校验好友关系；默认 false，与环信控制台默认策略一致 / Whether to require a contact relationship before sending single-chat messages; default false */
+  enableContactRelationshipCheck?: boolean
   enableBlocklist: boolean
   /** 是否启用在线状态；默认 true（低频场景可显式关闭） */
   enablePresence: boolean

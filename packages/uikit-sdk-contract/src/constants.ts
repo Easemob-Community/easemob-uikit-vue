@@ -14,6 +14,29 @@ export const CONVERSATION_TYPE = {
 export type ConversationTypeValue =
   (typeof CONVERSATION_TYPE)[keyof typeof CONVERSATION_TYPE]
 
+/** 群会话生命周期终态；无记录表示状态未知或当前仍在群中 */
+export const GROUP_CONVERSATION_STATUS = {
+  LEFT: 'left',
+  REMOVED: 'removed',
+  DESTROYED: 'destroyed',
+  NOT_MEMBER: 'notMember',
+} as const
+
+export type GroupConversationStatusValue =
+  (typeof GROUP_CONVERSATION_STATUS)[keyof typeof GROUP_CONVERSATION_STATUS]
+
+export type GroupConversationLifecycleSource = 'event' | 'local-action' | 'send-error' | 'batch-api'
+
+export interface GroupConversationLifecycleState {
+  status: GroupConversationStatusValue
+  source: GroupConversationLifecycleSource
+  updatedAt: number
+  profileSnapshot?: {
+    name?: string
+    avatar?: string
+  }
+}
+
 /** 消息类型常量（与环信 SDK MessageType 对齐；NOTICE 为 UIKit 本地通知类型，非 SDK 类型） */
 export const MESSAGE_TYPE = {
   TEXT: 'text',

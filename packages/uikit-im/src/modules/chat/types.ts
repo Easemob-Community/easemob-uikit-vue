@@ -10,6 +10,7 @@ import type {
   UiMessage,
 } from '@easemob-community/uikit-core'
 import type { LastMessageTextResolver } from '../../utils/resolve-last-message-text'
+import type { ConversationInputRestriction } from '../../composables/conversation-send-policy'
 
 /** 消息气泡布局模式 */
 export type MessageLayout = 'left' | 'conversation'
@@ -81,6 +82,20 @@ export type StickerExtResolver = (
   sticker: EmojiStickerItem,
   packId: string,
 ) => Record<string, unknown>
+
+export interface ConversationRestrictionContext {
+  /** 当前会话 ID / Current conversation ID */
+  conversationId: string
+  /** 当前限制类型与原因 / Current restriction kind and reason */
+  restriction: ConversationInputRestriction
+}
+
+export interface ConversationRestrictionConfig {
+  /** 是否显示限制提示，默认 true；隐藏后发送限制仍然生效 / Whether to show the restriction message; hiding it does not bypass the send policy */
+  show?: boolean
+  /** 自定义限制文案；返回空值时回落内置文案 / Custom restriction copy; empty results fall back to the built-in copy */
+  renderText?: (context: ConversationRestrictionContext) => string | null | undefined
+}
 
 /** 聊天页面全局配置 */
 export interface ChatConfig {
@@ -350,6 +365,8 @@ export interface ChatConfig {
   }
   /** 输入框配置 */
   input?: {
+    /** 群终态/非好友限制提示配置 / Group-terminal and non-contact restriction presentation */
+    restriction?: ConversationRestrictionConfig
     /** 输入框模式，默认 'simple' */
     mode?: InputMode
     /** 输入框工具栏位置，默认 'toolbar-top'（工具栏在上、输入框在下）；'toolbar-bottom' 为工具栏在下、输入框在上 */

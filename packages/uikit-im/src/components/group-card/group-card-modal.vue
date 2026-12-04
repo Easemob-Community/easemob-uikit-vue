@@ -5,6 +5,7 @@ import { EmPopup as Popup } from '@easemob-community/uikit-core'
 import { useLocale } from '@easemob-community/uikit-core'
 import { useUIKit } from '../../composables/use-uikit'
 import { useGroup } from '../../composables/use-group'
+import { isTerminalGroupConversation } from '../../composables/conversation-send-policy'
 import GroupCard, { type GroupCardInfoRow } from './group-card.vue'
 import { createLogger } from '@easemob-community/uikit-core'
 
@@ -42,7 +43,7 @@ watch(
 )
 
 async function loadData() {
-  if (!props.groupId)
+  if (!props.groupId || isTerminalGroupConversation(props.groupId, stores))
     return
   // 已有详情或正在加载或已失败则不再请求
   if (group.value?.groupName || loading.value || fetchFailedIds.value.has(props.groupId))

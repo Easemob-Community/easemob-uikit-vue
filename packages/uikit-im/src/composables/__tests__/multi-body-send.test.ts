@@ -25,6 +25,7 @@ vi.mock('../use-uikit', () => ({
     stores: {
       conversation: {
         currentConversation: { id: 'group-1', type: 'groupChat' },
+        getGroupConversationLifecycle: () => undefined,
       },
       group: {
         getGroupById: () => ({ memberCount: 10 }),

@@ -107,6 +107,7 @@ export function useContact() {
   /** 删除好友 */
   async function deleteContact(userId: string) {
     await domains.contact.deleteContact(userId)
+    contactStore.removeContact(userId)
   }
 
   /** 设置备注 */

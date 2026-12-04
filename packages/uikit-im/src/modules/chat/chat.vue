@@ -10,6 +10,7 @@ import { useConversation } from '../../composables/use-conversation'
 import { useQuote } from '../../composables/use-quote'
 import { useUserInfo } from '../../composables/use-user-info'
 import { useGroup } from '../../composables/use-group'
+import { resolveConversationInputRestriction } from '../../composables/conversation-send-policy'
 import { provideChatPluginContext } from '../../composables/use-chat-plugin'
 import { chineseMessagePreviewLabels, resolveLastMessageText, resolveSenderDisplayName } from '../../utils/resolve-last-message-text'
 import { pickLastSummaryMessage } from '../../utils/conversation-summary'
@@ -21,6 +22,8 @@ import GroupCardModal from '../../components/group-card/group-card-modal.vue'
 import MessageList from './message-list/message-list.vue'
 import MessageInput from './message-input/index.vue'
 import { mergeMentionContacts } from './message-input/mention-contacts'
+import { preloadGroupConversationData } from './group-conversation-preload'
+import { shouldSaveDraftForRestrictionTransition } from './draft-restriction'
 import PinnedBar from './message-list/pinned-bar.vue'
 import AtMeIndicator from './at-me-indicator/at-me-indicator.vue'
 import GroupAnnouncementBanner from './group-announcement-banner.vue'
@@ -105,7 +108,7 @@ const {
   sendVideoMessage,
   sendLocationMessage,
 } = useChat()
-const { stores, domains, h5, client, capabilities } = useUIKit()
+const { stores, domains, h5, client, capabilities, features } = useUIKit()
 const { sendChannelAck, saveInputDraft, loadInputDraft, clearDraft, clearChatHistory, deleteConversation, selectConversation } = useConversation()
 const { leaveGroup, destroyGroup, addGroupAdmin, removeGroupAdmin, removeGroupMembers, inviteUsersToGroup, fetchGroupMembers, fetchGroupInfo, fetchGroupAnnouncement } = useGroup()
 const { clearQuote, requestLocate, quotedMessage } = useQuote()
@@ -331,11 +334,31 @@ function saveCurrentDraft(cvsId: string) {
   if (!enableDraft.value)
     return
   const draft = messageInputRef.value?.getDraftSnapshot?.()
-  if (draft)
+  if (draft) {
     saveInputDraft(cvsId, draft)
-  else
+  }
+  else {
+    const cvs = stores.conversation.conversationList.find(item => item.id === cvsId)
+    if (cvs && resolveConversationInputRestriction(cvs, stores, features))
+      return
     clearDraft(cvsId)
+  }
 }
+
+const conversationInputRestriction = computed(() => {
+  const cvs = currentConversation.value
+  return cvs ? resolveConversationInputRestriction(cvs, stores, features) : undefined
+})
+
+watch([currentConversation, conversationInputRestriction], ([cvs, next], [previousCvs, previous]) => {
+  const cvsId = cvs?.id
+  if (shouldSaveDraftForRestrictionTransition(cvsId, previousCvs?.id, Boolean(next), Boolean(previous))) {
+    saveCurrentDraft(cvsId!)
+  }
+  else if (!next && previous && cvsId && cvsId === previousCvs?.id) {
+    restoreDraft(cvsId)
+  }
+})
 
 /** 发送成功后清除原会话草稿 */
 function handleSendSuccess(conversationId?: string) {
@@ -661,43 +684,26 @@ const mentionContacts = computed<MentionContact[]>(() => {
   return mergeMentionContacts(externalContacts, groupMembers)
 })
 
-/** 切换到群聊会话时，预拉群详情、成员列表与公告 */
+/** 切换到群聊会话时，预拉群详情、成员列表与公告；终态只保留历史消息加载 */
 watch(
   () => currentConversation.value,
   async (cvs) => {
     if (cvs?.type !== CONVERSATION_TYPE.GROUPCHAT || !cvs.id)
       return
-    // 先拉群详情，确保 memberCount 可用于群已读回执开关判断
-    const group = stores.group.getGroupById(cvs.id)
-    if (!group?.memberCount) {
-      try {
-        await fetchGroupInfo(cvs.id)
-      }
-      catch (err) {
-        logger.warn('[Chat] preload group info failed:', formatSdkError(err))
-      }
-    }
-    // 再拉成员列表（用于 @提及 与群已读详情弹窗）
-    const members = stores.group.getGroupMembers(cvs.id)
-    if (members.length === 0) {
-      try {
-        await fetchGroupMembers(cvs.id)
-      }
-      catch (err) {
-        logger.warn('[Chat] preload group members for mention failed:', formatSdkError(err))
-      }
-    }
-    // 预拉群公告，使聊天页面顶部横幅无需打开抽屉即可展示。
-    // 用 undefined 区分“未获取”与“已获取但为空”，避免空公告每次切换会话都重复请求。
-    const announcement = stores.group.getGroupAnnouncement(cvs.id)
-    if (announcement === undefined) {
-      try {
-        await fetchGroupAnnouncement(cvs.id)
-      }
-      catch (err) {
-        logger.warn('[Chat] preload group announcement failed:', formatSdkError(err))
-      }
-    }
+    const groupId = cvs.id
+    await preloadGroupConversationData(groupId, {
+      isTerminal: () => Boolean(stores.conversation.getGroupConversationLifecycle(groupId)),
+      isCurrent: () => currentConversation.value?.id === groupId,
+      getGroup: () => stores.group.getGroupById(groupId),
+      getMembers: () => stores.group.getGroupMembers(groupId),
+      getAnnouncement: () => stores.group.getGroupAnnouncement(groupId),
+      fetchGroupInfo: async () => { await fetchGroupInfo(groupId) },
+      fetchGroupMembers: async () => { await fetchGroupMembers(groupId) },
+      fetchGroupAnnouncement: async () => { await fetchGroupAnnouncement(groupId) },
+      onError: (stage, err) => {
+        logger.warn(`[Chat] preload group ${stage} failed:`, formatSdkError(err))
+      },
+    })
   },
   { immediate: true },
 )
@@ -1431,6 +1437,7 @@ async function doRemoveAdmin(member: UiGroupMember) {
             :muted="isMutedAll"
             :keyboard-height="h5.keyboardHeight.value"
             :mention-contacts="mentionContacts"
+            :restriction="conversationInputRestriction"
             @send-success="handleSendSuccess"
             @focus="messageListRef?.scrollToBottom()"
             @translation-click="emit('translation-click')"

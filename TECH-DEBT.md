@@ -1672,3 +1672,11 @@
 - **现状缓解**：`marks` 目前 UI 层未消费（仅 story/mock 数据出现），`addMark/removeMark` 在 uikit-im 无调用方，暂无用户影响；接会话标记 UI 前必须先修。
 - **修复方向**：方向从 `event.raw.operation`（`mark`/`mark_delete`）恢复，或回源查询会话标记快照；store 更新改为增删单槽位而非整体覆盖；本地 addMark/removeMark 成功后同步回写 store。webim4 侧 `markConversation`/`unMarkConversation` 方向分开，无此问题。
 - **关联**：2026-12-04 免打扰多端同步修复（`CONVERSATION_MUTE_INFO_CHANGED` remindType 缺失时回源查询）的同类排查发现；同批补齐 `onMultiDeviceContact` / `onMultiDeviceGroup` 消费。
+
+
+### [x] D163. 群生命周期误删会话且刷新状态不一致；单聊好友校验缺少全局策略配置
+
+- **现象**：本端/多设备退群、被移出和群解散路径直接删除 UIKit 会话并清消息，但 SDK 会话同步可能重新返回会话；刷新后无法恢复只读终态，终态群打开时还会重复请求群详情、成员和公告并产生 400/404。单聊删好友虽不删会话，但 UIKit 无法按应用“是否校验好友关系”策略主动控制非好友发送。
+- **修复**：conversation store 增加独立群生命周期映射，按 appKey + userId 持久化 `left/removed/destroyed/notMember`；双 adapter 群事件和主动操作默认保留会话与历史，重新入群清终态，websdk5 显式 `deleteConversationOnGroupDestroyed: true` 保留旧行为。聊天输入区按终态展示只读条，群资源预拉、抽屉和资料补全统一跳过终态，历史消息保持加载；发送统一预检并以 602/606 兜底静默移出/解散。新增 `enableContactRelationshipCheck`（默认 `false`），开启且联系人快照已加载时限制非好友单聊并提供加好友入口，221 继续走错误提示。
+- **验证**：core 73 项、IM 323 项、双 adapter 315 项测试通过（共 711 项）；contract/core/websdk5/webim4/im 构建、IM 与 demo 类型检查、demo 构建及版本同步通过。真实双账号按“建群→发送实际消息建立会话→移除成员”验证：pfh2 即时保留历史并切换被移出只读终态；刷新后会话以 groupId 展示且终态恢复，确认私有群详情缺失只导致名称回落而非会话消失。补做终态资料快照恢复、抽屉隐藏免打扰/置顶、终态提示 `show/renderText` 配置。静默移出和单聊开关双账号全链路仍需继续人工验收。
+- **关联 skill**：`uikit-provider-config` / `uikit-store-composable` / `uikit-sdk-adapter-architecture` / `uikit-contact-group-capabilities`。

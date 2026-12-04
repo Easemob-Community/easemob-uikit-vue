@@ -5,6 +5,7 @@ import type { UiGroup } from '@easemob-community/uikit-core'
 import { useUIKit } from '../../composables/use-uikit'
 import { DEFAULT_GROUP_AVATAR } from '../../assets'
 import { useGroup } from '../../composables/use-group'
+import { isTerminalGroupConversation } from '../../composables/conversation-send-policy'
 
 const props = withDefaults(defineProps<GroupDetailProps>(), {
   group: null,
@@ -65,7 +66,7 @@ watch(
 )
 
 async function loadData() {
-  if (!props.groupId)
+  if (!props.groupId || isTerminalGroupConversation(props.groupId, stores))
     return
   // 列表数据不一定含 role，必须 fetchGroupInfo 补齐后才能跳过
   if ((groupFromStore.value?.groupName && groupFromStore.value?.role) || loading.value || fetchFailedIds.value.has(props.groupId))

@@ -5,6 +5,7 @@ import { formatSdkError, resolveSdkErrorMessage } from '@easemob-community/uikit
 import { useChat } from '../../../composables/use-chat'
 import { useQuote } from '../../../composables/use-quote'
 import { useGroup } from '../../../composables/use-group'
+import { isTerminalGroupConversation } from '../../../composables/conversation-send-policy'
 import { useUIKit } from '../../../composables/use-uikit'
 import { useThemeStore, useViewport } from '@easemob-community/uikit-core'
 import { usePullRefresh } from '@easemob-community/uikit-core'
@@ -818,7 +819,7 @@ async function onGroupReadClick(msgId: string, groupId: string) {
     modalReadList.value = readUsers
     // 未读列表 = 群成员 − 已读 − 消息发送者；成员优先取 store 缓存，缺失时拉取一页
     let members = stores.group.getGroupMembers(groupId)
-    if (members.length === 0) {
+    if (members.length === 0 && !isTerminalGroupConversation(groupId, stores)) {
       try {
         await fetchGroupMembers(groupId)
         members = stores.group.getGroupMembers(groupId)

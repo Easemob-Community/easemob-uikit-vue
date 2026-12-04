@@ -65,6 +65,9 @@ export interface ConversationStoreLike {
   setTyping: (conversationId: string, userId: string) => void
   setAtMe: (conversationId: string, hasAtMe: boolean) => void
   updateUnreadCount: (id: string, count: number) => void
+  setGroupConversationLifecycle: (groupId: string, status: import('@easemob-community/uikit-sdk-contract').GroupConversationStatusValue, source: import('@easemob-community/uikit-sdk-contract').GroupConversationLifecycleSource) => void
+  getGroupConversationLifecycle: (groupId: string) => import('@easemob-community/uikit-sdk-contract').GroupConversationLifecycleState | undefined
+  clearGroupConversationLifecycle: (groupId: string) => void
 }
 
 export interface ContactStoreLike {

@@ -1,9 +1,10 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import type { UiConversation } from '@easemob-community/uikit-core'
+import type { GroupConversationLifecycleSource, GroupConversationLifecycleState, UiConversation } from '@easemob-community/uikit-core'
 
 export const useConversationStore = defineStore('conversation', () => {
   const conversationList = ref<UiConversation[]>([])
+  const groupLifecycleMap = ref<Record<string, GroupConversationLifecycleState>>({})
   const currentConversationId = ref<string | null>(null)
   const conversationsLoaded = ref(false)
   const isSyncingConversations = ref(false)
@@ -46,12 +47,25 @@ export const useConversationStore = defineStore('conversation', () => {
     }
   }
 
+  function withLifecycleProfile(cvs: UiConversation): UiConversation {
+    const profile = groupLifecycleMap.value[cvs.id]?.profileSnapshot
+    if (!profile)
+      return cvs
+    const nameMissing = !cvs.name || cvs.name === cvs.id
+    return {
+      ...cvs,
+      ...(nameMissing && profile.name ? { name: profile.name } : {}),
+      ...(!cvs.avatar && profile.avatar ? { avatar: profile.avatar } : {}),
+    }
+  }
+
   function setConversationList(list: UiConversation[]) {
     const currentId = currentConversationId.value
     const currentCvs = currentId
       ? conversationList.value.find(item => item.id === currentId)
       : undefined
-    conversationList.value = list
+    const nextList = list.map(withLifecycleProfile)
+    conversationList.value = nextList
     // 保留当前会话：刷新/同步后的列表若不含当前会话，把本地快照补回去，
     // 避免从联系人/群组详情新建空会话后被刷新覆盖导致右侧聊天消失。
     // 该补回只在 currentConversationId 非空时触发；删除会话的路径
@@ -67,6 +81,40 @@ export const useConversationStore = defineStore('conversation', () => {
     if (currentConversationId.value === id) {
       currentConversationId.value = null
     }
+  }
+
+  function setGroupConversationLifecycle(
+    groupId: string,
+    status: GroupConversationLifecycleState['status'],
+    source: GroupConversationLifecycleSource,
+  ) {
+    const cvs = conversationList.value.find(item => item.id === groupId)
+    const previous = groupLifecycleMap.value[groupId]?.profileSnapshot
+    const name = cvs?.name && cvs.name !== groupId ? cvs.name : previous?.name
+    const avatar = cvs?.avatar || previous?.avatar
+    groupLifecycleMap.value[groupId] = {
+      status,
+      source,
+      updatedAt: Date.now(),
+      ...(name || avatar ? { profileSnapshot: { ...(name ? { name } : {}), ...(avatar ? { avatar } : {}) } } : {}),
+    }
+  }
+
+  function getGroupConversationLifecycle(groupId: string): GroupConversationLifecycleState | undefined {
+    return groupLifecycleMap.value[groupId]
+  }
+
+  function clearGroupConversationLifecycle(groupId: string) {
+    if (!groupLifecycleMap.value[groupId])
+      return
+    const next = { ...groupLifecycleMap.value }
+    delete next[groupId]
+    groupLifecycleMap.value = next
+  }
+
+  function replaceGroupConversationLifecycles(map: Record<string, GroupConversationLifecycleState>) {
+    groupLifecycleMap.value = { ...map }
+    conversationList.value = conversationList.value.map(withLifecycleProfile)
   }
 
   function setCurrentConversationId(id: string | null) {
@@ -162,6 +210,7 @@ export const useConversationStore = defineStore('conversation', () => {
     conversationsLoaded.value = false
     isSyncingConversations.value = false
     hasMoreConversations.value = false
+    groupLifecycleMap.value = {}
     groupMemberCountMap.value = {}
     atMeMap.value = {}
     typingTimers.forEach(timer => clearTimeout(timer))
@@ -180,6 +229,7 @@ export const useConversationStore = defineStore('conversation', () => {
   return {
     conversationList,
     sortedConversationList,
+    groupLifecycleMap,
     currentConversation,
     currentConversationId,
     hasMoreConversations,
@@ -193,6 +243,10 @@ export const useConversationStore = defineStore('conversation', () => {
     setConversationList,
     setList,
     deleteConversation,
+    setGroupConversationLifecycle,
+    getGroupConversationLifecycle,
+    clearGroupConversationLifecycle,
+    replaceGroupConversationLifecycles,
     remove,
     removeLocal,
     delete: del,

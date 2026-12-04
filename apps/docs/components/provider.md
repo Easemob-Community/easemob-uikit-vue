@@ -13,7 +13,7 @@
 | 能力域 | 相关配置 |
 | --- | --- |
 | 连接与登录 | `appKey` / `appId`（二选一）、`sdkConfig`、`autoInit`、`adapter`（注入模式）、`onTokenWillExpire`、`onTokenExpired` |
-| 功能开关 | `enableContact`、`contactFetchMode`、`enableBlocklist`、`enablePresence`、`enableGroup`、`enableUserInfo`、`enableUserInfoSubscription`、`enableDraft`、`enableAtMe`、`enableTyping`、`filterBlockedContacts`、`showNicknameInSingleChat`、`showNicknameInGroupChat`、`enableToast` |
+| 功能开关 | `enableContact`、`enableContactRelationshipCheck`、`contactFetchMode`、`enableBlocklist`、`enablePresence`、`enableGroup`、`enableUserInfo`、`enableUserInfoSubscription`、`enableDraft`、`enableAtMe`、`enableTyping`、`filterBlockedContacts`、`showNicknameInSingleChat`、`showNicknameInGroupChat`、`enableToast` |
 | 主题 | `theme`（模式 / 品牌色 / 间距 / 圆角 / 字号 / 密度 / 气泡与背景色） |
 | 国际化 | `locale`（zh-CN / en） |
 | 动画与 H5 | `animation`（开关 / 强度 / 波纹）、`h5`（安全区 / 键盘 / 下拉刷新） |
@@ -46,6 +46,23 @@ import { createPinia } from 'pinia'
 :::
 
 ## 常见配置
+
+### 单聊发送校验好友关系（enableContactRelationshipCheck）
+
+`enableContactRelationshipCheck` 默认 `false`，与环信控制台默认“不校验好友关系”的策略一致：非好友单聊仍可发送，删除好友也不会删除会话或历史消息。
+
+开启后，当联系人快照已加载且对方不是好友时，输入区显示添加好友提示；好友申请发出后仍需等待好友关系真正建立才恢复发送。主动限制依赖 `enableContact: true`，联系人尚未加载时不会误判。无论是否开启，发送错误 221 都会通过现有 Toast 兜底。
+
+```vue
+<EmUIKitProvider
+  app-key="your-app-key"
+  :enable-contact-relationship-check="true"
+>
+  <EmChatContainer />
+</EmUIKitProvider>
+```
+
+该 prop 只控制 UIKit 的主动 UI 行为，不会修改环信控制台配置，接入时应与服务端策略保持一致。
 
 ### 延迟初始化（autoInit）
 

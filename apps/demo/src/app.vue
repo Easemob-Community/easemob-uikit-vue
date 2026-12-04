@@ -20,6 +20,7 @@ import { buildDemoSdkInitConfig, demoLogin, demoUseCustomDataSource, webim4Adapt
  *   设置面板切换开关后需重新登录生效。
  */
 const enableContact = ref(true)
+const enableContactRelationshipCheck = ref(false)
 const enableBlocklist = ref(true)
 const enablePresence = ref(true)
 const enableDraft = ref(true)
@@ -119,6 +120,8 @@ const AppContent = {
         h(DemoPage, {
           'enableContact': enableContact.value,
           'onUpdate:enableContact': (v: boolean) => { enableContact.value = v },
+          'enableContactRelationshipCheck': enableContactRelationshipCheck.value,
+          'onUpdate:enableContactRelationshipCheck': (v: boolean) => { enableContactRelationshipCheck.value = v },
           'enableBlocklist': enableBlocklist.value,
           'onUpdate:enableBlocklist': (v: boolean) => { enableBlocklist.value = v },
           'enablePresence': enablePresence.value,
@@ -144,6 +147,7 @@ const AppContent = {
     :auto-init="false"
     :adapter="demoSdkVersion === 'webim4' ? webim4Adapter : undefined"
     :enable-contact="enableContact"
+    :enable-contact-relationship-check="enableContactRelationshipCheck"
     :enable-blocklist="enableBlocklist"
     :enable-presence="enablePresence"
     :enable-draft="enableDraft"

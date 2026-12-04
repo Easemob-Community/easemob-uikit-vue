@@ -53,6 +53,7 @@ import { demoStickerPacks, useDemoSettings } from './composables/use-demo-settin
 /** Provider 面四开关 + 自定义 dataSource（v-model 双向绑定到 app.vue） */
 const props = defineProps<{
   enableContact: boolean
+  enableContactRelationshipCheck: boolean
   enableBlocklist: boolean
   enablePresence: boolean
   enableDraft: boolean
@@ -62,6 +63,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   (e: 'update:enableContact', v: boolean): void
+  (e: 'update:enableContactRelationshipCheck', v: boolean): void
   (e: 'update:enableBlocklist', v: boolean): void
   (e: 'update:enablePresence', v: boolean): void
   (e: 'update:enableDraft', v: boolean): void
@@ -72,6 +74,9 @@ const emit = defineEmits<{
 }>()
 function toggleEnableContact(v: boolean) {
   emit('update:enableContact', v)
+}
+function toggleEnableContactRelationshipCheck(v: boolean) {
+  emit('update:enableContactRelationshipCheck', v)
 }
 function toggleEnableBlocklist(v: boolean) {
   emit('update:enableBlocklist', v)
@@ -936,6 +941,7 @@ watch(
       v-model:show="showSettings"
       :is-mobile="isMobile"
       :enable-contact="props.enableContact"
+      :enable-contact-relationship-check="props.enableContactRelationshipCheck"
       :enable-blocklist="props.enableBlocklist"
       :enable-presence="props.enablePresence"
       :enable-draft="props.enableDraft"
@@ -943,6 +949,7 @@ watch(
       :enable-typing="props.enableTyping"
       :use-custom-data-source="props.useCustomDataSource"
       @update:enable-contact="toggleEnableContact"
+      @update:enable-contact-relationship-check="toggleEnableContactRelationshipCheck"
       @update:enable-blocklist="toggleEnableBlocklist"
       @update:enable-presence="toggleEnablePresence"
       @update:enable-draft="toggleEnableDraft"
