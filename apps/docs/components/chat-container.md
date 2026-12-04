@@ -275,6 +275,25 @@ const chatConfig: ChatConfig = {
 - `environments`：阻止浏览器下载并进入内置提示的环境，默认 `['wechat']`。可选 `'wechat' | 'wecom' | 'ios' | 'android' | 'pc' | 'mobile'`，传 `[]` 表示不主动拦截任何环境。
 - 自定义 App 宿主可传 matcher，例如 `environments: () => Boolean((window as any).AppBridge)`；优先检测原生桥能力，无需依赖 UIKit 内置 UA 名单。
 
+### 旧 beta 配置迁移
+
+`downloadBlocked` 已统一为对象形式，不再支持字符串或直接函数配置：`'guide'` 改为 `{ mode: 'guide' }`，`'toast'` 改为 `{ mode: 'toast' }`，直接函数改为 `{ handler: fn }`。
+
+handler 必须显式返回 `true` 或 `false`，不再支持 `void`。同时，handler 从“仅微信拦截后执行”变为“所有环境下前置执行”；如果原逻辑只适用于微信，需要保留环境判断：
+
+```ts
+downloadBlocked: {
+  handler: ({ url, env }) => {
+    if (!env.isWechat)
+      return false
+    openCustomGuide(url)
+    return true
+  },
+}
+```
+
+底层 `downloadFile()` 未传 `blockedEnvironments` 时仍保持原微信默认行为，无需迁移。
+
 ## 用户名片操作显隐
 
 通过 `config.userCard` 可单独控制内置用户名片中的备注、删除、拉黑与加好友入口，无需使用 `#user-card` 插槽重写弹窗。以下配置让好友名片只保留「发消息」，并隐藏群聊陌生人名片中的「加好友」：

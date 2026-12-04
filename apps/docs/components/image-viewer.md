@@ -51,6 +51,8 @@ const srcs = [
 
 原生保存异常不会自动重试浏览器下载；`environments` 也可传自定义 matcher，传 `[]` 表示不主动拦截任何环境。
 
+旧 beta 的 `:download-blocked="'guide'"` 和 `:download-blocked="'toast'"` 分别改为 `:download-blocked="{ mode: 'guide' }"` 和 `:download-blocked="{ mode: 'toast' }"`。图片预览本次新增 `{ handler }` 配置；handler 必须返回 `true`（接管）或 `false`（回落），并会在所有环境下前置执行。
+
 ## API
 
 <!-- @include: ../.vitepress/gen/image-viewer.md -->

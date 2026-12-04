@@ -22,7 +22,7 @@
 | `close`        | —                          | 预览关闭完成时触发，与 update:show(false) 同时发出，供业务侧感知关闭           |
 | `load`         | index: number              | 当前图片加载完成                                               |
 | `load-error`   | index: number              | 当前图片加载失败（业务侧可据此做降级切换）                                  |
-| `download`     | url: string, index: number | 下载动作触发（组件内部执行下载，事件供业务感知）                               |
+| `download`     | url: string, index: number | 下载动作触发（含业务 handler 接管），事件供业务感知                         |
 
 ### Slots
 

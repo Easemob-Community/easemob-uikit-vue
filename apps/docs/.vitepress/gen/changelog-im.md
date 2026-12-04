@@ -1,3 +1,12 @@
+## @easemob-community/uikit-im 3.15.0-beta.2 (2026-12-04)
+
+
+### 新增
+
+- **通用下载策略**：`chatConfig.messageAction.downloadBlocked` 统一为 `{ handler, mode, environments }` 对象配置；handler 在任意环境前置执行，支持 App WebView 调用原生保存，返回 `true` 接管、`false` 回落；内置 guide/toast 可按预设环境数组或自定义 matcher 触发，默认仍拦截微信，`EmImageViewer` 使用同一配置。旧 beta 的字符串或直接函数配置需按文档迁移为对象形式。
+
+---
+
 ## @easemob-community/uikit-im 3.15.0-beta.1 (2026-12-02)
 
 
@@ -7,7 +16,7 @@
 - **@我指示器**：新增 `chatConfig.atMeIndicator`，支持悬浮或 header 落点，点击定位首条已加载的 @我消息；未加载时不额外拉取漫游历史，关闭后保留 `messageList.autoLocateAtMe` 的原有自动定位行为。
 - **simple 输入框自适应高度**：新增 `input.autoGrow` 与 `input.maxHeight`，多行内容自动增高、达到上限后内部滚动，清空或删除内容后回缩，并兼容手动拖拽、展开收起及宽度变化。
 - **多文件逐条发送**：多选附件按顺序拆分为独立消息逐条发送，保留各文件的预览、发送状态和失败重试语义；任一文件失败即中断，避免部分成功后继续发送。
-- **通用下载策略**：`chatConfig.messageAction.downloadBlocked` 统一为 `{ handler, mode, environments }` 对象配置；handler 在任意环境前置执行，支持 App WebView 调用原生保存，返回 `true` 接管、`false` 回落；内置 guide/toast 可按预设环境数组或自定义 matcher 触发，默认仍拦截微信，`EmImageViewer` 使用同一配置。
+- **下载受限引导**：微信与企业微信内嵌环境下载被拦截时，默认展示「浏览器打开」引导并自动复制链接；`chatConfig.messageAction.downloadBlocked` 支持 `guide`、`toast` 或自定义函数接管，`EmImageViewer` 同步提供 `downloadBlocked` 配置。
 - **名片操作配置**：新增 `chatConfig.userCard`，可分别控制备注、加好友、删除联系人和拉黑操作；局部配置仍受 Provider 的联系人、黑名单全局能力开关约束。
 
 ### 修复

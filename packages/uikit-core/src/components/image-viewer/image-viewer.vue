@@ -45,7 +45,7 @@ export interface ImageViewerEmits {
   (e: 'load', index: number): void
   /** 当前图片加载失败（业务侧可据此做降级切换） */
   (e: 'load-error', index: number): void
-  /** 下载动作触发（组件内部执行下载，事件供业务感知） */
+  /** 下载动作触发（含业务 handler 接管），事件供业务感知 */
   (e: 'download', url: string, index: number): void
 }
 

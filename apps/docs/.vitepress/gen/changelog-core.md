@@ -1,10 +1,19 @@
+## @easemob-community/uikit-core 2.15.0-beta.2 (2026-12-04)
+
+
+### 新增
+
+- **通用下载环境配置**：`downloadFile` 支持通过 `blockedEnvironments` 按预设数组或自定义 matcher 拦截浏览器下载，默认保持微信行为；`EmImageViewer` 的 `downloadBlocked` 统一为 `{ handler, mode, environments }` 对象，支持 App WebView 原生保存与内置提示环境配置。
+
+---
+
 ## @easemob-community/uikit-core 2.15.0-beta.1 (2026-12-02)
 
 
 ### 新增
 
 - **下载拦截引导组件**：新增 `EmDownloadGuideDialog`，默认提供一行说明与复制链接按钮，打开时自动复制下载地址并支持插槽替换；`DownloadBlockedError` 携带 URL、文件名和环境信息，环境检测新增企业微信标识。
-- **通用下载环境配置**：`downloadFile` 支持通过 `blockedEnvironments` 按预设数组或自定义 matcher 拦截浏览器下载，默认保持微信行为；`EmImageViewer` 的 `downloadBlocked` 统一为 `{ handler, mode, environments }` 对象，支持 App WebView 原生保存与内置提示环境配置。
+- **图片预览下载策略**：`EmImageViewer` 新增 `downloadBlocked` prop，可在内置引导弹层与既有 toast 提示之间选择。
 
 ### 修复
 
