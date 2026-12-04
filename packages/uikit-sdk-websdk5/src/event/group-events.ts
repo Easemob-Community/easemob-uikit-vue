@@ -22,6 +22,7 @@ import type {
   GroupSharedFileAddedEventPayload,
   GroupSharedFileDeletedEventPayload,
   GroupUserRemovedEventPayload,
+  MultiDeviceEvent,
   UserInfo,
 } from 'easemob-websdk'
 import { CONVERSATION_TYPE, GROUP_MEMBER_ROLE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
@@ -443,5 +444,126 @@ export function createGroupHandlers(stores: EventStores): GroupEventHandlerMap {
         'declined',
       )
     },
+  }
+}
+
+/**
+ * 创建群组多设备事件处理器（事件派发在 chatManager 总线上，由 registry 合并注册）。
+ * SDK 对本账号其他设备的 MUC 操作做互斥分流：只派 onMultiDeviceGroup，不派业务事件——
+ * 不在此落 store 的话，其他设备的建群/退群/管理操作在本端不可见（要等刷新/重登）。
+ *
+ * 只处理语义确定的操作；申请/邀请类（GROUP_APPLY* / GROUP_INVITE*）无法区分
+ * 「我审批他人」与「我的申请/邀请被处理」，GROUP_BLOCK/UNBLOCK、
+ * GROUP_MEMBER_METADATA_CHANGED、GROUP_UPDATED 载荷不含变更详情，
+ * 均只记录日志，不做猜测性更新。
+ * 事件语义均为「我在其他设备执行的操作」，不插会话内通知（对齐本端操作路径）。
+ */
+export function createMultiDeviceGroupHandler(stores: EventStores) {
+  return (event: Extract<MultiDeviceEvent, { category: 'group' }>) => {
+    const { operation, groupId } = event
+    const userIds = event.userIds ? [...event.userIds] : []
+    groupLog.info('onMultiDeviceGroup', { operation, groupId, userIds, deviceId: event.deviceId })
+    if (!groupId)
+      return
+    switch (operation) {
+      case 'GROUP_CREATE':
+      case 'GROUP_JOIN':
+        // 我在其他设备创建/加入群：群详情不全，先以 groupId/groupName 入列（对齐 onMembersJoined 自助入群路径）
+        if (!stores.group.getGroupById(groupId))
+          stores.group.addGroup({ groupId, groupName: event.groupName })
+        if (stores.contact.getInvite(groupId))
+          stores.contact.updateInviteStatus(groupId, 'accepted')
+        break
+      case 'GROUP_LEAVE':
+        // 对齐本端 leaveGroup：退群后删除会话与本地消息缓存
+        stores.group.removeGroup(groupId)
+        stores.conversation.deleteConversation(groupId)
+        stores.message.clearConversationMessages(groupId)
+        break
+      case 'GROUP_DESTROY':
+        // 对齐 onGroupDestroyed：尊重 deleteConversationOnGroupDestroyed 配置
+        stores.group.removeGroup(groupId)
+        if (stores.client.client?.deleteConversationOnGroupDestroyed ?? true) {
+          stores.conversation.deleteConversation(groupId)
+          stores.message.clearConversationMessages(groupId)
+        }
+        break
+      case 'GROUP_KICK':
+        if (userIds.length > 0) {
+          stores.group.removeGroupMembers(groupId, userIds)
+          stores.group.decrementMemberCount(groupId, userIds.length)
+        }
+        break
+      case 'GROUP_ADD_ADMIN':
+        for (const userId of userIds)
+          stores.group.updateGroupMemberRole(groupId, userId, GROUP_MEMBER_ROLE.ADMIN)
+        break
+      case 'GROUP_REMOVE_ADMIN':
+        for (const userId of userIds)
+          stores.group.updateGroupMemberRole(groupId, userId, GROUP_MEMBER_ROLE.MEMBER)
+        break
+      case 'GROUP_ASSIGN_OWNER': {
+        // 对齐 onOwnerChanged 的 store 语义（不插通知）：新旧群主角色互换
+        const newOwnerId = userIds[0]
+        if (newOwnerId) {
+          const prevOwnerId = stores.group.getGroupById(groupId)?.owner
+          const currentUser = stores.client.currentUser || ''
+          const patch: Partial<UiGroup> = { owner: newOwnerId }
+          if (currentUser === newOwnerId)
+            patch.role = GROUP_MEMBER_ROLE.OWNER
+          else if (currentUser && currentUser === prevOwnerId)
+            patch.role = GROUP_MEMBER_ROLE.MEMBER
+          stores.group.updateGroup(groupId, patch)
+          stores.group.updateGroupMemberRole(groupId, newOwnerId, GROUP_MEMBER_ROLE.OWNER)
+          if (prevOwnerId && prevOwnerId !== newOwnerId)
+            stores.group.updateGroupMemberRole(groupId, prevOwnerId, GROUP_MEMBER_ROLE.MEMBER)
+        }
+        break
+      }
+      case 'GROUP_ADD_MUTE':
+        if (userIds.length > 0)
+          stores.group.addGroupMuteMembers(groupId, userIds)
+        break
+      case 'GROUP_REMOVE_MUTE':
+        if (userIds.length > 0)
+          stores.group.removeGroupMuteMembers(groupId, userIds)
+        break
+      case 'GROUP_BAN':
+        if (userIds.length > 0)
+          stores.group.addGroupBlocklistMembers(groupId, userIds)
+        break
+      case 'GROUP_ALLOW':
+        if (userIds.length > 0)
+          stores.group.removeGroupBlocklistMembers(groupId, userIds)
+        break
+      case 'GROUP_ADD_USER_WHITE_LIST':
+        if (userIds.length > 0)
+          stores.group.addGroupAllowlistMembers(groupId, userIds)
+        break
+      case 'GROUP_REMOVE_USER_WHITE_LIST':
+        if (userIds.length > 0)
+          stores.group.removeGroupAllowlistMembers(groupId, userIds)
+        break
+      case 'GROUP_ALL_BAN':
+        stores.group.updateGroup(groupId, { mute: true })
+        break
+      case 'GROUP_REMOVE_ALL_BAN':
+        stores.group.updateGroup(groupId, { mute: false })
+        break
+      case 'GROUP_APPLY':
+      case 'GROUP_APPLY_ACCEPT':
+      case 'GROUP_APPLY_DECLINE':
+      case 'GROUP_INVITE':
+      case 'GROUP_INVITE_ACCEPT':
+      case 'GROUP_INVITE_DECLINE':
+      case 'GROUP_BLOCK':
+      case 'GROUP_UNBLOCK':
+      case 'GROUP_MEMBER_METADATA_CHANGED':
+      case 'GROUP_UPDATED':
+        groupLog.info('onMultiDeviceGroup 暂不处理的操作（语义歧义或载荷不足）', { operation, groupId, userIds })
+        break
+      default:
+        groupLog.warn('onMultiDeviceGroup unhandled:', event)
+    }
   }
 }

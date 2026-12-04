@@ -24,7 +24,8 @@ import { logConversationSnapshot } from '../utils/conversation-log'
 import { getEventHandlerDeps } from './deps'
 import { resolveSenderDisplayName, resolveUserDisplayName } from './resolve-display-name'
 import type { EventStores } from './types'
-import { syncConversationMuteStates } from './conversation-mute'
+import { isConversationMuteRuleActive, syncConversationMuteStates } from './conversation-mute'
+import type { ConversationMuteRule } from './conversation-mute'
 
 const chatLog = createLogger('UIKit:ChatEvents')
 
@@ -106,6 +107,21 @@ function queueMessageReadReceipt(
 }
 
 /**
+ * 将免打扰规则应用到会话 store（全量回显 patch 与多端同步事件共用同一判定口径）。
+ * 仅在免打扰状态变化时写入，避免会话列表无效重渲染。
+ */
+function applyConversationMuteRule(stores: EventStores, conversationId: string, rule: ConversationMuteRule) {
+  const muted = isConversationMuteRuleActive(rule)
+  const existing = stores.conversation.conversationList.find(c => c.id === conversationId)
+  if (existing && existing.isMuted !== muted) {
+    stores.conversation.updateConversation(conversationId, {
+      isMuted: muted,
+      remindType: rule.remindType ?? (muted ? 'NONE' : 'DEFAULT'),
+    })
+  }
+}
+
+/**
  * 批量回显会话免打扰状态。
  * 会话列表同步协议不携带免打扰字段（SDK 侧恒为 DEFAULT，
  * 群会话仅有 joined-group 同步可能带入），必须走 PushManager
@@ -138,17 +154,7 @@ async function patchConversationMuteStates(stores: EventStores, client: ManagerH
         targets,
         queried: muteQueriedKeys,
         query: async batch => (await client.pushManager.getConversationSilentModes({ conversationList: batch })).conversations,
-        apply: (item) => {
-          const muted = item.rule.remindType === 'NONE'
-            || (item.rule.expireTimestamp !== undefined && item.rule.expireTimestamp > Date.now())
-          const existing = stores.conversation.conversationList.find(c => c.id === item.conversationId)
-          if (existing && existing.isMuted !== muted) {
-            stores.conversation.updateConversation(item.conversationId, {
-              isMuted: muted,
-              remindType: item.rule.remindType ?? (muted ? 'NONE' : 'DEFAULT'),
-            })
-          }
-        },
+        apply: item => applyConversationMuteRule(stores, item.conversationId, item.rule),
         onError: err => chatLog.warn('patch conversation mute states failed:', err),
       })
       if (batchCount > 0) {
@@ -796,14 +802,34 @@ export function createChatHandlers(
             stores.conversation.updateConversation(conversationId, { marks: [event.mark] })
           }
           break
-        case 'CONVERSATION_MUTE_INFO_CHANGED':
+        case 'CONVERSATION_MUTE_INFO_CHANGED': {
+          chatLog.info('onMultiDeviceConversation mute info changed', {
+            conversationId,
+            conversationType: event.conversationType,
+            remindType: event.remindType,
+            silentMode: event.silentMode,
+          })
           if (event.remindType) {
-            stores.conversation.updateConversation(conversationId, {
-              isMuted: event.remindType === 'NONE',
-              remindType: event.remindType,
-            })
+            // 快速路径：报文自带提醒类型，直接落库（DURATION/INTERVAL 规则无 remindType，走下方回源查询）
+            applyConversationMuteRule(stores, conversationId, { remindType: event.remindType })
+            break
           }
+          // 取消免打扰的同步报文可能不携带 type 字段（remindType 缺失）：
+          // 不能静默跳过，回源查询单会话规则并以服务端快照为准（绕过 muteQueriedKeys 缓存）
+          const muteConversationType = event.conversationType
+            ?? stores.conversation.conversationList.find(c => c.id === conversationId)?.type
+          if (muteConversationType !== CONVERSATION_TYPE.SINGLECHAT && muteConversationType !== CONVERSATION_TYPE.GROUPCHAT) {
+            chatLog.warn('onMultiDeviceConversation 免打扰事件缺少 remindType 且会话类型未知，无法回源查询', { conversationId, event })
+            break
+          }
+          chatLog.warn('onMultiDeviceConversation 免打扰事件缺少 remindType，回源查询会话规则', { conversationId, conversationType: muteConversationType, silentMode: event.silentMode })
+          client.pushManager.getConversationSilentMode({ conversationId, conversationType: muteConversationType })
+            .then(res => applyConversationMuteRule(stores, conversationId, res.rule))
+            .catch((err) => {
+              chatLog.warn('onMultiDeviceConversation 免打扰状态回源查询失败:', formatSdkError(err))
+            })
           break
+        }
         default:
           chatLog.warn('onMultiDeviceConversation unhandled:', event)
       }

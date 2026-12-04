@@ -60,6 +60,16 @@ export function conversationMuteKey(target: Pick<ConversationMuteTarget, 'conver
 }
 
 /**
+ * 免打扰规则判定（全量回显 patch 与多端同步事件共用同一口径）：
+ * REMIND_TYPE 规则看 remindType=NONE；DURATION/INTERVAL 规则无 remindType，
+ * 用 expireTimestamp 未过期判定免打扰中。
+ */
+export function isConversationMuteRuleActive(rule: ConversationMuteRule, now = Date.now()): boolean {
+  return rule.remindType === 'NONE'
+    || (rule.expireTimestamp !== undefined && rule.expireTimestamp > now)
+}
+
+/**
  * 增量同步会话免打扰状态：跳过已查询项，按 20 条分批、小并发执行。
  * 成功批次整体记账（服务端未返回的会话视为默认规则，避免无限重查）。
  */

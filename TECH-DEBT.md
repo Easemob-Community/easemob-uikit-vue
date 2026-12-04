@@ -1664,3 +1664,11 @@
 - **修复**：Provider 安装 store→SDK reconciler；readiness 统一为 adapter 已初始化且已登录，ready 失效后使去重记账失效；契约新增可选 `clearCurrent()`（只清 SDK），页面隐藏时清 SDK 浏览态、恢复可见后重新 enter 并直接 markRead，避免 channel ack 节流漏清；通知进入会话后复用同步记账，避免重复 enter。路由卸载 Chat 但保留 store ID 的宿主形态不自动兜底，文档明确要求离开时 leave 或置空。
 - **验证**：登录前/登录后、注入模式重登、返回列表、页面隐藏/恢复、clearCurrent 不改 store 等回归用例已补；IM 35 文件 246 项、websdk5 19 文件 144 项、webim4 15 文件 131 项测试通过；相关 lint、契约/双 adapter/IM 构建、demo 类型检查与构建均通过。
 - **关联 skill**：`uikit-provider-config` / `uikit-store-composable` / `uikit-sdk-adapter-architecture` / `uikit-h5-adaptation`。
+
+### [ ] D162. websdk5 会话标记（mark）多端同步方向丢失且覆盖式写入
+
+- **现象**：其他设备「取消会话标记」同步到本端会被错误当成「设置标记」；多标记槽位场景 `marks: [event.mark]` 覆盖式写入会丢掉会话已有的其它标记。
+- **根因**：SDK（websdk2 `multi-device-normalizer.ts`）把 wire `mark` / `mark_delete` 归一为同一 `CONVERSATION_MARK` 事件且不携带方向（方向仅残留在 `event.raw`）；UIKit `packages/uikit-sdk-websdk5/src/event/chat-events.ts` 收到后无条件 `updateConversation(id, { marks: [event.mark] })`。另外本地 `ConversationDomain.addMark/removeMark` 只发 SDK 请求不回写 store（SDK 过滤本设备 echo，不会有事件回流），整条链路是半成品。
+- **现状缓解**：`marks` 目前 UI 层未消费（仅 story/mock 数据出现），`addMark/removeMark` 在 uikit-im 无调用方，暂无用户影响；接会话标记 UI 前必须先修。
+- **修复方向**：方向从 `event.raw.operation`（`mark`/`mark_delete`）恢复，或回源查询会话标记快照；store 更新改为增删单槽位而非整体覆盖；本地 addMark/removeMark 成功后同步回写 store。webim4 侧 `markConversation`/`unMarkConversation` 方向分开，无此问题。
+- **关联**：2026-12-04 免打扰多端同步修复（`CONVERSATION_MUTE_INFO_CHANGED` remindType 缺失时回源查询）的同类排查发现；同批补齐 `onMultiDeviceContact` / `onMultiDeviceGroup` 消费。

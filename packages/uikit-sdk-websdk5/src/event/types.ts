@@ -82,6 +82,9 @@ export interface ContactStoreLike {
   getInvite: (id: string) => UiContactInvite | undefined
   setContactList: (list: UiContact[]) => void
   updateContactRemark: (userId: string, remark: string) => void
+  /** 黑名单增删（可选，chatroom 等场景 store 可缺省；联系人多设备事件 BAN/ALLOW 使用） */
+  addToBlackList?: (contact: UiContact) => void
+  removeFromBlackList?: (userId: string) => void
 }
 
 export interface GroupStoreLike {

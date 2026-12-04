@@ -1,9 +1,9 @@
-import type { ContactEventHandlerMap, ContactRosterEventPayload } from 'easemob-websdk'
+import type { ContactEventHandlerMap, ContactRosterEventPayload, MultiDeviceEvent } from 'easemob-websdk'
 import { CONVERSATION_TYPE, NOTICE_EVENT_TYPE, createLogger } from '@easemob-community/uikit-sdk-contract'
 import type { UiContactInvite } from '@easemob-community/uikit-sdk-contract'
+import { notifyContactEvent } from '../notification-engine'
 import { getEventHandlerDeps } from './deps'
 import type { EventStores } from './types'
-import { notifyContactEvent } from '../notification-engine'
 
 const contactLog = createLogger('UIKit:ContactEvents')
 
@@ -101,5 +101,45 @@ export function createContactHandlers(stores: EventStores): ContactEventHandlerM
         stores.conversation.updateConversation(contact.userId, { name })
       }
     },
+  }
+}
+
+/**
+ * 创建联系人多设备事件处理器（事件派发在 chatManager 总线上，由 registry 合并注册）。
+ * SDK 对本账号其他设备的 roster 操作做互斥分流：只派 onMultiDeviceContact，
+ * 不再派 onContactAdded/onContactDeleted 等业务事件——不在此落 store 的话，
+ * 其他设备的好友变更在本端不可见（要等刷新/重登）。
+ * 事件语义均为「我在其他设备执行的操作」，对齐本端操作路径的 store 行为，
+ * 不插会话内通知、不发全局通知（用户本人操作，无需告知）。
+ */
+export function createMultiDeviceContactHandler(stores: EventStores) {
+  return (event: Extract<MultiDeviceEvent, { category: 'contact' }>) => {
+    const userId = event.targetUserId
+    contactLog.info('onMultiDeviceContact', { operation: event.operation, targetUserId: userId, deviceId: event.deviceId })
+    if (!userId)
+      return
+    switch (event.operation) {
+      case 'CONTACT_REMOVE':
+        stores.contact.removeContact(userId)
+        stores.contact.removeInvite(userId)
+        break
+      case 'CONTACT_ACCEPT':
+        stores.contact.addContact({ userId, name: userId })
+        stores.contact.removeInvite(userId)
+        break
+      case 'CONTACT_DECLINE':
+        if (stores.contact.getInvite(userId))
+          stores.contact.updateInviteStatus(userId, 'declined')
+        break
+      case 'CONTACT_BAN':
+        // 对齐本地加黑流程（use-blocklist addBlock）：只入黑名单，不动好友关系
+        stores.contact.addToBlackList?.({ userId, name: userId })
+        break
+      case 'CONTACT_ALLOW':
+        stores.contact.removeFromBlackList?.(userId)
+        break
+      default:
+        contactLog.warn('onMultiDeviceContact unhandled:', event)
+    }
   }
 }

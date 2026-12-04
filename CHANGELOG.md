@@ -1,5 +1,12 @@
 # Changelog
 
+## @easemob-community/uikit-sdk-websdk5 1.8.0-beta.2 (2026-12-04)
+
+### 修复
+
+- **会话免打扰多端同步**：其他设备取消免打扰的同步事件缺少 `remindType` 时，回源查询单会话规则并更新本地状态；查询失败保留原状态，规则判定与批量回显共用同一口径。
+- **联系人与群组多端同步**：消费 `onMultiDeviceContact` / `onMultiDeviceGroup`，同步其他设备产生的好友、黑名单、群成员角色、禁言及群生命周期等明确状态；语义歧义或载荷不足的操作不做猜测性写入。
+
 ## @easemob-community/uikit-im 3.15.0-beta.2 (2026-12-04)
 
 ### 新增

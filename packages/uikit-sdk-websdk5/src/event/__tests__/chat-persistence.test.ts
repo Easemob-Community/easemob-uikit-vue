@@ -140,6 +140,11 @@ function makeClient(rawConversations: ReturnType<typeof makeRawCvs>[] = []) {
       refreshSessionList: vi.fn().mockResolvedValue(undefined),
     },
     pushManager: {
+      getConversationSilentMode: vi.fn().mockResolvedValue({
+        conversationId: 'u1',
+        conversationType: CONVERSATION_TYPE.SINGLECHAT,
+        rule: {},
+      }),
       getConversationSilentModes: vi.fn().mockResolvedValue({ conversations: [] }),
     },
     groupManager: {
@@ -596,5 +601,79 @@ describe('会话并集合并（mergeWithExistingConversations）', () => {
 
     expect(conversationList.map(c => c.id)).toContain('db-only')
     expect(conversationList.map(c => c.id)).toContain('u1')
+  })
+})
+
+describe('onMultiDeviceConversation 免打扰同步', () => {
+  it('事件携带 remindType 时直接更新会话且不发起回源查询', () => {
+    const { stores, conversationList } = makeStores([
+      makeCvs('u1', { isMuted: true, remindType: 'NONE' }),
+    ])
+    vi.mocked(stores.conversation.updateConversation).mockImplementation((id, patch) => {
+      Object.assign(conversationList.find(c => c.id === id)!, patch)
+    })
+    const client = makeClient()
+    const handlers = createChatHandlers(client, stores)
+
+    handlers.onMultiDeviceConversation?.({
+      category: 'conversation',
+      operation: 'CONVERSATION_MUTE_INFO_CHANGED',
+      conversationId: 'u1',
+      conversationType: CONVERSATION_TYPE.SINGLECHAT,
+      remindType: 'DEFAULT',
+    } as HandlerArg<'onMultiDeviceConversation'>)
+
+    expect(conversationList[0]).toMatchObject({ isMuted: false, remindType: 'DEFAULT' })
+    expect(client.pushManager.getConversationSilentMode).not.toHaveBeenCalled()
+  })
+
+  it('事件缺少 remindType 时回源空规则并取消会话免打扰', async () => {
+    const { stores, conversationList } = makeStores([
+      makeCvs('u1', { isMuted: true, remindType: 'NONE' }),
+    ])
+    vi.mocked(stores.conversation.updateConversation).mockImplementation((id, patch) => {
+      Object.assign(conversationList.find(c => c.id === id)!, patch)
+    })
+    const client = makeClient()
+    const handlers = createChatHandlers(client, stores)
+
+    handlers.onMultiDeviceConversation?.({
+      category: 'conversation',
+      operation: 'CONVERSATION_MUTE_INFO_CHANGED',
+      conversationId: 'u1',
+      conversationType: CONVERSATION_TYPE.SINGLECHAT,
+      silentMode: {},
+    } as HandlerArg<'onMultiDeviceConversation'>)
+    await flushPersist()
+
+    expect(client.pushManager.getConversationSilentMode).toHaveBeenCalledWith({
+      conversationId: 'u1',
+      conversationType: CONVERSATION_TYPE.SINGLECHAT,
+    })
+    expect(conversationList[0]).toMatchObject({ isMuted: false, remindType: 'DEFAULT' })
+  })
+
+  it('回源查询失败时保留现有免打扰状态', async () => {
+    const { stores, conversationList } = makeStores([
+      makeCvs('u1', { isMuted: true, remindType: 'NONE' }),
+    ])
+    vi.mocked(stores.conversation.updateConversation).mockImplementation((id, patch) => {
+      Object.assign(conversationList.find(c => c.id === id)!, patch)
+    })
+    const client = makeClient()
+    vi.mocked(client.pushManager.getConversationSilentMode).mockRejectedValue(new Error('network unavailable'))
+    const handlers = createChatHandlers(client, stores)
+
+    handlers.onMultiDeviceConversation?.({
+      category: 'conversation',
+      operation: 'CONVERSATION_MUTE_INFO_CHANGED',
+      conversationId: 'u1',
+      conversationType: CONVERSATION_TYPE.SINGLECHAT,
+      silentMode: {},
+    } as HandlerArg<'onMultiDeviceConversation'>)
+    await flushPersist()
+
+    expect(client.pushManager.getConversationSilentMode).toHaveBeenCalledTimes(1)
+    expect(conversationList[0]).toMatchObject({ isMuted: true, remindType: 'NONE' })
   })
 })

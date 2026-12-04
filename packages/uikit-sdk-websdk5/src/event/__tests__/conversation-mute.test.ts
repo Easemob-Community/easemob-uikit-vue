@@ -3,6 +3,7 @@ import type { ConversationMuteTarget } from '../conversation-mute'
 import {
   CONVERSATION_MUTE_BATCH_SIZE,
   conversationMuteKey,
+  isConversationMuteRuleActive,
   syncConversationMuteStates,
 } from '../conversation-mute'
 
@@ -90,5 +91,26 @@ describe('syncConversationMuteStates', () => {
     const allQueried = await syncConversationMuteStates({ targets, queried, query, apply: () => {} })
     expect(allQueried.batchCount).toBe(0)
     expect(query).not.toHaveBeenCalled()
+  })
+})
+
+describe('isConversationMuteRuleActive', () => {
+  it('remindType=NONE 判定免打扰中', () => {
+    expect(isConversationMuteRuleActive({ remindType: 'NONE' })).toBe(true)
+  })
+
+  it('remindType=ALL/DEFAULT 判定非免打扰', () => {
+    expect(isConversationMuteRuleActive({ remindType: 'ALL' })).toBe(false)
+    expect(isConversationMuteRuleActive({ remindType: 'DEFAULT' })).toBe(false)
+  })
+
+  it('时长型规则按 expireTimestamp 是否过期判定', () => {
+    const now = Date.now()
+    expect(isConversationMuteRuleActive({ expireTimestamp: now + 60_000 }, now)).toBe(true)
+    expect(isConversationMuteRuleActive({ expireTimestamp: now - 60_000 }, now)).toBe(false)
+  })
+
+  it('空规则判定非免打扰', () => {
+    expect(isConversationMuteRuleActive({})).toBe(false)
   })
 })
