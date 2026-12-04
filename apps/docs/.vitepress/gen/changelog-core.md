@@ -1,3 +1,12 @@
+## @easemob-community/uikit-core 2.15.0-beta.3 (2026-12-04)
+
+
+### 新增
+
+- **好友校验与限制提示基座**：Provider 新增 `enableContactRelationshipCheck` 配置透传，默认关闭；补充群只读终态、非好友限制及添加好友的中英文案。
+
+---
+
 ## @easemob-community/uikit-core 2.15.0-beta.2 (2026-12-04)
 
 

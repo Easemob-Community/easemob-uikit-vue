@@ -1,3 +1,12 @@
+## @easemob-community/uikit-sdk-webim4 1.6.0-beta.2 (2026-12-04)
+
+
+### 修复
+
+- **群事件保留会话**：与 websdk5 对齐，退群、被移出及群解散事件默认保留会话和历史消息，由上层按群生命周期展示只读终态。
+
+---
+
 ## @easemob-community/uikit-sdk-webim4 1.6.0-beta.1 (2026-12-02)
 
 

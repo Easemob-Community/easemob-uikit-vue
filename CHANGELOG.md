@@ -1,5 +1,43 @@
 # Changelog
 
+## @easemob-community/uikit-im 3.15.0-beta.3 (2026-12-04)
+
+### 新增
+
+- **群会话只读终态**：退群、被移出或群解散后默认保留会话与历史消息，输入区切换为只读提示；生命周期与群资料快照按 `appKey + userId` 持久化，刷新后可恢复群名、头像与终态，重新入群自动解除，删除会话不会误删终态记录。
+- **限制提示配置**：新增 `chatConfig.input.restriction`，支持通过 `show` 关闭提示条或通过 `renderText` 按会话与限制原因自定义文案；隐藏提示不会解除发送限制。
+- **单聊好友关系校验**：新增 `enableContactRelationshipCheck`，默认关闭并保持非好友可发送；开启且联系人快照已加载时展示非好友提示与加好友入口，联系人未加载时保持 fail-open。
+
+### 修复
+
+- **终态请求与发送兜底**：已退出或已解散的群不再请求群详情、成员、公告、群名片等必然失败的资源，历史消息及历史发送者资料仍可加载；发送遇 `602` / `606` 时更新对应群终态，单聊 `221` 仅提示非好友。
+- **只读会话操作收口**：终态群隐藏输入、置顶、免打扰、成员管理、群文件、退出或解散等无效操作，保留历史搜索、清空记录和删除会话；消息发送统一经过会话策略预检。
+
+## @easemob-community/uikit-core 2.15.0-beta.3 (2026-12-04)
+
+### 新增
+
+- **好友校验与限制提示基座**：Provider 新增 `enableContactRelationshipCheck` 配置透传，默认关闭；补充群只读终态、非好友限制及添加好友的中英文案。
+
+## @easemob-community/uikit-sdk-contract 1.7.0-beta.2 (2026-12-04)
+
+### 新增
+
+- **群生命周期契约**：新增 `GROUP_CONVERSATION_STATUS`、群终态原因及 `profileSnapshot` 类型，统一 `left` / `removed` / `destroyed` / `notMember` 状态与群资料快照。
+- **好友校验配置契约**：特性配置新增 `enableContactRelationshipCheck`，供 Provider 与发送策略统一判定，默认保持关闭。
+
+## @easemob-community/uikit-sdk-websdk5 1.8.0-beta.3 (2026-12-04)
+
+### 修复
+
+- **群事件保留会话**：退群、被移出及群解散事件默认不再自动删除会话和清空消息，交由 UIKit 展示只读终态；显式设置 `deleteConversationOnGroupDestroyed: true` 时保留旧清理行为。
+
+## @easemob-community/uikit-sdk-webim4 1.6.0-beta.2 (2026-12-04)
+
+### 修复
+
+- **群事件保留会话**：与 websdk5 对齐，退群、被移出及群解散事件默认保留会话和历史消息，由上层按群生命周期展示只读终态。
+
 ## @easemob-community/uikit-sdk-websdk5 1.8.0-beta.2 (2026-12-04)
 
 ### 修复

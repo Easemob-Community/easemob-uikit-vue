@@ -1,3 +1,13 @@
+## @easemob-community/uikit-sdk-contract 1.7.0-beta.2 (2026-12-04)
+
+
+### 新增
+
+- **群生命周期契约**：新增 `GROUP_CONVERSATION_STATUS`、群终态原因及 `profileSnapshot` 类型，统一 `left` / `removed` / `destroyed` / `notMember` 状态与群资料快照。
+- **好友校验配置契约**：特性配置新增 `enableContactRelationshipCheck`，供 Provider 与发送策略统一判定，默认保持关闭。
+
+---
+
 ## @easemob-community/uikit-sdk-contract 1.7.0-beta.1 (2026-12-02)
 
 

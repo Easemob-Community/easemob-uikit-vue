@@ -1,3 +1,12 @@
+## @easemob-community/uikit-sdk-websdk5 1.8.0-beta.3 (2026-12-04)
+
+
+### 修复
+
+- **群事件保留会话**：退群、被移出及群解散事件默认不再自动删除会话和清空消息，交由 UIKit 展示只读终态；显式设置 `deleteConversationOnGroupDestroyed: true` 时保留旧清理行为。
+
+---
+
 ## @easemob-community/uikit-sdk-websdk5 1.8.0-beta.2 (2026-12-04)
 
 
