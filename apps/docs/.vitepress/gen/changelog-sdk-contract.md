@@ -1,3 +1,16 @@
+## @easemob-community/uikit-sdk-contract 1.7.0 (2026-12-07)
+
+
+### 新增
+
+- **群组提及契约**：新增 `MENTION_ALL`、`MESSAGE_EXT_KEY.MENTIONS` 与 `isMentionAllValue`，统一全员 wire 值、展示名与用户 ID 映射键及全员标记判断。
+- **历史提交边界契约**：`SdkMessageDomain.fetchHistory` 新增可选 `shouldCommit`，自定义 adapter 可透传到 store/持久化提交边界，阻止卸载或登出后的旧响应落库；既有调用保持兼容。
+- **当前会话可选能力**：`SdkConversationDomain` 新增可选 `clearCurrent`，支持仅清 SDK 浏览态而保留业务 store，旧 adapter 可继续通过既有回退路径工作。
+- **群生命周期契约**：新增 `GROUP_CONVERSATION_STATUS`、群终态原因及 `profileSnapshot` 类型，统一 `left` / `removed` / `destroyed` / `notMember` 状态与群资料快照。
+- **好友校验配置契约**：特性配置新增 `enableContactRelationshipCheck`，供 Provider 与发送策略统一判定，默认保持关闭。
+
+---
+
 ## @easemob-community/uikit-sdk-contract 1.7.0-beta.2 (2026-12-04)
 
 

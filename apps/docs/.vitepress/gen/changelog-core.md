@@ -1,3 +1,18 @@
+## @easemob-community/uikit-core 2.15.0 (2026-12-07)
+
+
+### 新增
+
+- **通用下载策略**：新增 `EmDownloadGuideDialog`，提供一行说明与复制链接按钮，打开时自动复制下载地址并支持插槽替换；`DownloadBlockedError` 携带 URL、文件名和环境信息，环境检测新增企业微信标识。`downloadFile` 支持通过 `blockedEnvironments` 按预设数组或自定义 matcher 拦截浏览器下载；`EmImageViewer` 的 `downloadBlocked` 统一为 `{ handler, mode, environments }` 对象，支持 App WebView 原生保存与内置提示环境配置。
+- **好友校验与限制提示基座**：Provider 新增 `enableContactRelationshipCheck` 配置透传，默认关闭；补充群只读终态、非好友限制及添加好友的中英文案。
+
+### 修复
+
+- **H5 下拉刷新**：完善触顶重新武装、横纵向判定、多指与 `touchcancel` 取消、刷新中新手势、target 切换、rAF 距离发布及连续下拉，避免加载补偿后无法再次翻页或误拦截原生滚动。
+- **iOS 弹窗遮罩**：有遮罩时由遮罩自身处理关闭点击，避免动态 Teleport 的 window 点击委托在 iOS 不触发，同时保持桌面端关闭事件不重复。
+
+---
+
 ## @easemob-community/uikit-core 2.15.0-beta.3 (2026-12-04)
 
 
