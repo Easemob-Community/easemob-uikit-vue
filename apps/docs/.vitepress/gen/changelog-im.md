@@ -1,3 +1,22 @@
+## @easemob-community/uikit-im 3.16.0-beta.1 (2026-12-08)
+
+
+### 新增
+
+- **H5 媒体选择接管**：新增 `chatConfig.input.mediaPicker`，可按 `album`、`camera`、`video`、`file` 入口注册外部 handler，返回 `File[] | FileList` 后复用既有上传发送链路；未配置入口保持原生行为，空集合表示取消，异常时提示选择失败且不再异步回落原生选择器。同步导出 `ChatMediaPickerConfig`、`ChatMediaPickerContext`、`ChatMediaPickerHandler`、`ChatMediaPickerResult` 与 `ChatMediaPickerSource` 类型。
+- **媒体选择会话安全**：点击时绑定来源会话，等待外部或原生选择结果期间切换会话、输入组件卸载后丢弃本次结果，避免文件误发到新会话。
+
+### 修复
+
+- **H5 相册混合媒体分流**：相册声明支持图片与视频多选，选中结果按真实 MIME 及扩展名分别作为图片、视频或普通文件发送，不再把整批内容都当作图片。
+- **H5 拍摄与录像声明**：拍摄和视频入口补充 `capture="environment"`，优先请求后置相机；原生选择完成后清空 input，允许重复选择同一文件。具体行为仍取决于浏览器或宿主 WebView 能力。
+
+### 文档与示例
+
+- 补充 H5 媒体选择接入示例、用户激活、平台临时文件转换、异常与取消语义及 MP4 格式建议；UIKit 不识别宿主平台，也不内置企业微信、飞书等厂牌 SDK。
+
+---
+
 ## @easemob-community/uikit-im 3.15.0 (2026-12-07)
 
 

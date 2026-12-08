@@ -1123,6 +1123,7 @@ defineExpose({
       :enable-mention="enableMention"
       :mention-open="showMentionPicker"
       :keyboard-height="props.keyboardHeight"
+      :conversation-id="currentConversation?.id || ''"
       @send="handleSendText"
       @send-file="handleSendFile"
       @voice-start="handleVoiceStart"

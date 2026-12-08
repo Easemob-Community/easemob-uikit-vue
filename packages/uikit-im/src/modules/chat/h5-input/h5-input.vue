@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useLocale } from '@easemob-community/uikit-core'
-import { filterActiveMentions } from '../../../utils/mention'
-import { EmIcon as Icon } from '@easemob-community/uikit-core'
-import { EmEmojiPicker as EmojiPicker } from '@easemob-community/uikit-core'
+import { EmEmojiPicker as EmojiPicker, EmIcon as Icon, createLogger, useLocale, useToast } from '@easemob-community/uikit-core'
 import type { EmojiStickerItem } from '@easemob-community/uikit-core'
-import type { ChatConfig, MentionContact } from '../types'
+import { filterActiveMentions } from '../../../utils/mention'
+import type { ChatConfig, ChatMediaPickerContext, ChatMediaPickerHandler, ChatMediaPickerSource, MentionContact } from '../types'
+import { resolveMediaMessageType } from './media-picker'
+import type { MediaMessageType } from './media-picker'
 
 export interface H5InputProps {
   config?: ChatConfig['input']
@@ -13,6 +13,8 @@ export interface H5InputProps {
   enableMention?: boolean
   /** 当前软键盘高度（px），面板高度据此与键盘对齐 */
   keyboardHeight?: number
+  /** 发起媒体选择时绑定的来源会话 ID */
+  conversationId?: string
   /** @提及选择弹层是否打开（打开时 Enter 优先用于选择联系人，不发送消息） */
   mentionOpen?: boolean
 }
@@ -23,7 +25,7 @@ const props = withDefaults(defineProps<H5InputProps>(), {
 
 const emit = defineEmits<{
   (e: 'send', text: string, mentionList?: MentionContact[]): void
-  (e: 'send-file', type: 'image' | 'file' | 'video', files: FileList): void
+  (e: 'send-file', type: 'image' | 'file' | 'video', files: FileList | File[]): void
   (e: 'voice-start'): void
   (e: 'voice-end', duration: number): void
   (e: 'voice-cancel'): void
@@ -35,6 +37,8 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useLocale()
+const { show: showToast } = useToast()
+const logger = createLogger('UIKit:H5Input')
 
 /** 输入文本 */
 const text = ref('')
@@ -283,6 +287,60 @@ const cameraInputRef = ref<HTMLInputElement>()
 const videoInputRef = ref<HTMLInputElement>()
 const fileInputRef = ref<HTMLInputElement>()
 
+const mediaPickerRequests: Record<ChatMediaPickerSource, ChatMediaPickerContext> = {
+  album: { source: 'album', accept: 'image/*,video/*', multiple: true },
+  camera: { source: 'camera', accept: 'image/*', multiple: false, capture: 'environment' },
+  video: { source: 'video', accept: 'video/*', multiple: false, capture: 'environment' },
+  file: { source: 'file', accept: '', multiple: false },
+}
+
+const nativePickerConversationIds = new Map<ChatMediaPickerSource, string | undefined>()
+let mediaPickerLifecycleGeneration = 0
+
+function clickNativeMediaInput(source: ChatMediaPickerSource) {
+  const inputRef = source === 'album'
+    ? albumInputRef
+    : source === 'camera'
+      ? cameraInputRef
+      : source === 'video'
+        ? videoInputRef
+        : fileInputRef
+  inputRef.value?.click()
+}
+
+async function runExternalMediaPicker(
+  source: ChatMediaPickerSource,
+  handler: ChatMediaPickerHandler,
+  sourceConversationId: string | undefined,
+  lifecycleGeneration: number,
+) {
+  try {
+    const files = await handler(mediaPickerRequests[source])
+    if (lifecycleGeneration !== mediaPickerLifecycleGeneration)
+      return
+    if (files.length > 0)
+      emitPickedFiles(source, files, sourceConversationId)
+  }
+  catch (error) {
+    if (lifecycleGeneration !== mediaPickerLifecycleGeneration)
+      return
+    logger.error('[H5Input] media picker failed:', error)
+    showToast(t('chat.input.mediaPickerFailed'), 'error')
+  }
+}
+
+function openMediaPicker(source: ChatMediaPickerSource) {
+  const sourceConversationId = props.conversationId
+  const handler = props.config?.mediaPicker?.[source]
+  if (!handler) {
+    nativePickerConversationIds.set(source, sourceConversationId)
+    clickNativeMediaInput(source)
+    return
+  }
+  void runExternalMediaPicker(source, handler, sourceConversationId, mediaPickerLifecycleGeneration)
+  activePanel.value = 'none'
+}
+
 /** 更多面板网格入口（按 features 开关显隐） */
 const moreItems = computed(() => {
   const items: Array<{ key: string, icon: string, label: string, action: () => void }> = []
@@ -291,13 +349,13 @@ const moreItems = computed(() => {
       key: 'album',
       icon: 'rect/img',
       label: t('chat.input.album'),
-      action: () => albumInputRef.value?.click(),
+      action: () => openMediaPicker('album'),
     })
     items.push({
       key: 'camera',
       icon: 'camera',
       label: t('chat.input.camera'),
-      action: () => cameraInputRef.value?.click(),
+      action: () => openMediaPicker('camera'),
     })
   }
   if (features.value.video) {
@@ -305,7 +363,7 @@ const moreItems = computed(() => {
       key: 'video',
       icon: 'video',
       label: t('chat.input.video'),
-      action: () => videoInputRef.value?.click(),
+      action: () => openMediaPicker('video'),
     })
   }
   if (features.value.file) {
@@ -313,18 +371,41 @@ const moreItems = computed(() => {
       key: 'file',
       icon: 'folder',
       label: t('chat.input.file'),
-      action: () => fileInputRef.value?.click(),
+      action: () => openMediaPicker('file'),
     })
   }
   return items
 })
 
+function emitPickedFiles(
+  source: ChatMediaPickerSource,
+  files: FileList | readonly File[],
+  sourceConversationId?: string,
+) {
+  if (sourceConversationId !== undefined && sourceConversationId !== (props.conversationId || ''))
+    return
+  const groups = new Map<MediaMessageType, File[]>()
+  for (const file of Array.from(files)) {
+    const type = resolveMediaMessageType(source, file)
+    const group = groups.get(type)
+    if (group)
+      group.push(file)
+    else
+      groups.set(type, [file])
+  }
+  for (const [type, group] of groups)
+    emit('send-file', type, group)
+}
+
 /** 文件选择完成：发送并关闭更多面板 */
-function onFileSelected(type: 'image' | 'file' | 'video', event: Event) {
-  const files = (event.target as HTMLInputElement).files
+function onFileSelected(source: ChatMediaPickerSource, event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = input.files
+  const sourceConversationId = nativePickerConversationIds.get(source)
+  nativePickerConversationIds.delete(source)
   if (files && files.length > 0) {
-    emit('send-file', type, files)
-    ;(event.target as HTMLInputElement).value = ''
+    emitPickedFiles(source, files, sourceConversationId)
+    input.value = ''
   }
   activePanel.value = 'none'
 }
@@ -506,8 +587,9 @@ onMounted(() => {
     textareaRef.value?.focus()
 })
 
-/** 组件卸载时清理计时器 */
+/** 组件卸载时清理计时器并使待返回的媒体选择结果失效 */
 onBeforeUnmount(() => {
+  mediaPickerLifecycleGeneration += 1
   stopRecordTimer()
   if (typingThrottleTimer) {
     clearTimeout(typingThrottleTimer)
@@ -668,23 +750,24 @@ defineExpose({
     <input
       ref="albumInputRef"
       type="file"
-      accept="image/*"
+      accept="image/*,video/*"
       multiple
       style="display: none"
-      @change="onFileSelected('image', $event)"
+      @change="onFileSelected('album', $event)"
     />
     <input
       ref="cameraInputRef"
       type="file"
       accept="image/*"
-      capture
+      capture="environment"
       style="display: none"
-      @change="onFileSelected('image', $event)"
+      @change="onFileSelected('camera', $event)"
     />
     <input
       ref="videoInputRef"
       type="file"
       accept="video/*"
+      capture="environment"
       style="display: none"
       @change="onFileSelected('video', $event)"
     />

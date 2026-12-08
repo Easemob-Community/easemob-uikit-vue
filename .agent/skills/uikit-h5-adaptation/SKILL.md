@@ -127,7 +127,19 @@ H5 不提供复合消息编辑/发送入口；即使 `input.features.multiBody: 
 接收到的 `multi_body` 保留完整分段渲染与逐段下载。复合容器内的图片/视频必须受可用宽度约束并按原始宽高比缩放，
 消息内容列与媒体之间的 flex 项需要 `min-width: 0`，不能用 `overflow: hidden` 掩盖出界；内部媒体圆角为外层气泡的一半。
 
-## 8. 预留接口（P2 不做，但已留口）
+## 8. H5 媒体选择与外部接管
+
+H5 相册/拍摄/视频/文件默认使用标准 `<input type="file">`：相册接受图片和视频并多选，拍摄与视频使用 `capture="environment"`；相册选中结果按真实 MIME/扩展名分流为图片、视频或普通文件，不能把整批都当图片发送。
+
+宿主 WebView 可能忽略 `accept` / `capture`，`ChatConfig.input.mediaPicker` 提供按入口可选的外部接管：`album` / `camera` / `video` / `file` 各自注册 handler，返回 `File[] | FileList` 后复用既有上传发送链路。空集合表示取消；reject 显示选择失败提示，不再回落原生选择器。
+
+- **禁止 UA 平台分支**：不自动识别企微/飞书等平台，不在 UIKit 内置平台 SDK；接入方自行决定接管哪个入口，并负责平台鉴权、临时文件读取和 File 转换。
+- **禁止异步后原生回落**：未配置 handler 时必须在原点击调用栈中同步 `input.click()`；配置 handler 后立即调用，不得 `await` 后再打开另一个选择器。
+- **绑定来源会话**：点击时捕获会话 ID，等待返回期间切换会话或组件卸载则丢弃结果，禁止把来源会话的文件发到新会话。
+- **不另起发送链路**：hook 只获取文件，上传、视频时长读取、beforeSend 与失败提示仍走 `handleSendFile`。
+- **不内置录制/转码**：不默认引入 `getUserMedia + MediaRecorder` 自研录制器；接收端格式兼容由接入方选择素材时保证，推荐 MP4/H.264/AAC。
+
+## 9. 预留接口（P2 不做，但已留口）
 
 以下能力在 `H5AdaptationConfig` / `theme/index.css` 里已留好字段/变量，
 当前仅作占位，方便后续直接实现：
@@ -137,7 +149,7 @@ H5 不提供复合消息编辑/发送入口；即使 `input.features.multiBody: 
 - 横屏响应式：`h5.viewport` 已包含 width/height，后续可扩展断点。
 - 大图手势缩放、bottom sheet 下滑关闭：未实现，但组件改时不应写死相关样式。
 
-## 9. 下拉刷新实现约束
+## 10. 下拉刷新实现约束
 
 `usePullRefresh` 统一维护触摸手势，组件不再各自监听 touch 事件。修改其实现或接入新列表时遵守：
 

@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { createApp, h, nextTick, ref } from 'vue'
+import { useToast } from '@easemob-community/uikit-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import '../../../locale'
+import type { ChatConfig } from '../types'
 import H5Input from './h5-input.vue'
+
+const MP4_MIME = ['video', 'mp4'].join('/')
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
@@ -11,6 +16,7 @@ afterEach(() => {
   host?.remove()
   app = undefined
   host = undefined
+  useToast().hide()
   vi.restoreAllMocks()
 })
 
@@ -61,5 +67,211 @@ describe('h5 input bottom spacing', () => {
     const root = host!.querySelector<HTMLElement>('.h5-input')!
 
     expect(root.style.paddingBottom).toBe('')
+  })
+})
+
+interface SendFileCall {
+  type: 'image' | 'file' | 'video'
+  files: FileList | File[]
+}
+
+function mountMediaInput(config: ChatConfig['input'] = {}, initialConversationId?: string) {
+  const sendFileCalls: SendFileCall[] = []
+  const conversationId = ref(initialConversationId)
+  host = document.createElement('div')
+  document.body.appendChild(host)
+  app = createApp({
+    render: () => h(H5Input, {
+      config: { autoFocus: false, ...config },
+      conversationId: conversationId.value,
+      onSendFile: (type: SendFileCall['type'], files: SendFileCall['files']) => {
+        sendFileCalls.push({ type, files })
+      },
+    }),
+  })
+  app.mount(host)
+  return {
+    sendFileCalls,
+    setConversationId: (value: string) => {
+      conversationId.value = value
+    },
+  }
+}
+
+async function openMorePanel() {
+  const buttons = Array.from(host!.querySelectorAll<HTMLButtonElement>('.h5-input__icon-btn'))
+  buttons[buttons.length - 1].click()
+  await nextTick()
+  return Array.from(host!.querySelectorAll<HTMLElement>('.h5-input__more-item'))
+}
+
+describe('h5 input media selection', () => {
+  it('声明混合相册、后置拍摄、后置录像和通用文件选择', () => {
+    mountMediaInput()
+    const [album, camera, video, file] = Array.from(host!.querySelectorAll<HTMLInputElement>('input[type="file"]'))
+
+    expect(album.getAttribute('accept')).toBe('image/*,video/*')
+    expect(album.multiple).toBe(true)
+    expect(album.hasAttribute('capture')).toBe(false)
+    expect(camera.getAttribute('accept')).toBe('image/*')
+    expect(camera.getAttribute('capture')).toBe('environment')
+    expect(camera.multiple).toBe(false)
+    expect(video.getAttribute('accept')).toBe('video/*')
+    expect(video.getAttribute('capture')).toBe('environment')
+    expect(video.multiple).toBe(false)
+    expect(file.hasAttribute('accept')).toBe(false)
+    expect(file.hasAttribute('capture')).toBe(false)
+    expect(file.multiple).toBe(false)
+  })
+
+  it('混合相册按实际文件类型分别发送图片、视频和普通文件', async () => {
+    const { sendFileCalls } = mountMediaInput()
+    const input = host!.querySelector<HTMLInputElement>('input[type="file"]')!
+    const image = new File(['image'], 'photo.jpg', { type: 'image/jpeg' })
+    const video = new File(['video'], 'clip.mp4', { type: MP4_MIME })
+    const document = new File(['document'], 'notes.txt', { type: 'text/plain' })
+    Object.defineProperty(input, 'files', { value: [image, video, document], configurable: true })
+
+    input.dispatchEvent(new Event('change'))
+    await nextTick()
+
+    expect(sendFileCalls.map(call => call.type)).toEqual(['image', 'video', 'file'])
+    expect(Array.from(sendFileCalls[0].files)).toEqual([image])
+    expect(Array.from(sendFileCalls[1].files)).toEqual([video])
+    expect(Array.from(sendFileCalls[2].files)).toEqual([document])
+  })
+
+  it('未配置接管时四个入口在原点击调用栈中打开原生选择器', async () => {
+    mountMediaInput()
+    const inputs = Array.from(host!.querySelectorAll<HTMLInputElement>('input[type="file"]'))
+    const clickSpies = inputs.map(input => vi.spyOn(input, 'click').mockImplementation(() => {}))
+    const items = await openMorePanel()
+
+    items.forEach((item, index) => {
+      item.dispatchEvent(new MouseEvent('click'))
+      expect(clickSpies[index]).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('只接管视频入口，其他入口仍同步使用原生选择器', async () => {
+    const handler = vi.fn(async () => [])
+    const { sendFileCalls } = mountMediaInput({ mediaPicker: { video: handler } })
+    const inputs = Array.from(host!.querySelectorAll<HTMLInputElement>('input[type="file"]'))
+    const clickSpies = inputs.map(input => vi.spyOn(input, 'click').mockImplementation(() => {}))
+    let items = await openMorePanel()
+
+    items[2].dispatchEvent(new MouseEvent('click'))
+    expect(handler).toHaveBeenCalledWith({
+      source: 'video',
+      accept: 'video/*',
+      multiple: false,
+      capture: 'environment',
+    })
+    expect(clickSpies[2]).not.toHaveBeenCalled()
+    await nextTick()
+    await Promise.resolve()
+
+    expect(sendFileCalls).toEqual([])
+    expect(useToast().state.value.visible).toBe(false)
+    expect(host!.querySelector('.h5-input__more-grid')).toBeNull()
+
+    items = await openMorePanel()
+    for (const index of [0, 1, 3]) {
+      items[index].dispatchEvent(new MouseEvent('click'))
+      expect(clickSpies[index]).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it('接管函数返回文件时按入口类型发送并关闭更多面板', async () => {
+    const file = new File(['video'], 'recorded.mp4', { type: MP4_MIME })
+    const handler = vi.fn(async () => [file])
+    const { sendFileCalls } = mountMediaInput({ mediaPicker: { video: handler } })
+    const videoInput = host!.querySelectorAll<HTMLInputElement>('input[type="file"]')[2]
+    const nativeClick = vi.spyOn(videoInput, 'click').mockImplementation(() => {})
+    const items = await openMorePanel()
+
+    items[2].dispatchEvent(new MouseEvent('click'))
+    await nextTick()
+    await Promise.resolve()
+
+    expect(nativeClick).not.toHaveBeenCalled()
+    expect(sendFileCalls).toHaveLength(1)
+    expect(sendFileCalls[0].type).toBe('video')
+    expect(Array.from(sendFileCalls[0].files)).toEqual([file])
+    expect(host!.querySelector('.h5-input__more-grid')).toBeNull()
+  })
+
+  it('接管失败时不发送、不回落原生选择器并提示选择失败', async () => {
+    const handler = vi.fn(async () => {
+      throw new Error('permission denied')
+    })
+    const { sendFileCalls } = mountMediaInput({ mediaPicker: { video: handler } })
+    const videoInput = host!.querySelectorAll<HTMLInputElement>('input[type="file"]')[2]
+    const nativeClick = vi.spyOn(videoInput, 'click').mockImplementation(() => {})
+    const items = await openMorePanel()
+
+    items[2].dispatchEvent(new MouseEvent('click'))
+    await nextTick()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(nativeClick).not.toHaveBeenCalled()
+    expect(sendFileCalls).toEqual([])
+    expect(useToast().state.value.visible).toBe(true)
+    expect(useToast().state.value.message).toBe('选择失败，请重试')
+  })
+
+  it('原生选择完成后清空 input value 以允许重复选择同一文件', async () => {
+    mountMediaInput()
+    const input = host!.querySelector<HTMLInputElement>('input[type="file"]')!
+    const file = new File(['image'], 'photo.jpg', { type: 'image/jpeg' })
+    Object.defineProperty(input, 'files', { value: [file], configurable: true })
+    Object.defineProperty(input, 'value', { value: 'C:\\fakepath\\photo.jpg', writable: true, configurable: true })
+
+    input.dispatchEvent(new Event('change'))
+    await nextTick()
+
+    expect(input.value).toBe('')
+  })
+
+  it('异步接管返回前切换会话时丢弃来源会话的选择结果', async () => {
+    let resolvePicker!: (files: File[]) => void
+    const handler = vi.fn(() => new Promise<File[]>((resolve) => {
+      resolvePicker = resolve
+    }))
+    const { sendFileCalls, setConversationId } = mountMediaInput(
+      { mediaPicker: { video: handler } },
+      'conversation-a',
+    )
+    const items = await openMorePanel()
+    items[2].dispatchEvent(new MouseEvent('click'))
+    expect(handler).toHaveBeenCalledOnce()
+
+    setConversationId('conversation-b')
+    await nextTick()
+    resolvePicker([new File(['video'], 'recorded.mp4', { type: MP4_MIME })])
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(sendFileCalls).toEqual([])
+  })
+
+  it('组件卸载后丢弃仍在等待的接管结果', async () => {
+    let resolvePicker!: (files: File[]) => void
+    const handler = vi.fn(() => new Promise<File[]>((resolve) => {
+      resolvePicker = resolve
+    }))
+    const { sendFileCalls } = mountMediaInput(
+      { mediaPicker: { video: handler } },
+      'conversation-a',
+    )
+    const items = await openMorePanel()
+    items[2].dispatchEvent(new MouseEvent('click'))
+    expect(handler).toHaveBeenCalledOnce()
+
+    app!.unmount()
+    resolvePicker([new File(['video'], 'recorded.mp4', { type: MP4_MIME })])
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(sendFileCalls).toEqual([])
   })
 })

@@ -192,6 +192,65 @@ const chatConfig = {
 }
 ```
 
+## H5 媒体选择与外部接管
+
+H5 的相册、拍摄、视频、文件默认使用标准 `<input type="file">`，行为由当前浏览器或 WebView 决定：
+
+| 入口 | 默认声明 | 默认行为 |
+| --- | --- | --- |
+| 相册 | `accept="image/*,video/*" multiple` | 多选图片和视频，并按真实文件类型分别发送 |
+| 拍摄 | `accept="image/*" capture="environment"` | 优先调用后置相机拍照 |
+| 视频 | `accept="video/*" capture="environment"` | 优先调用后置相机录像 |
+| 文件 | 不限 `accept` | 选择通用文件 |
+
+部分宿主 WebView 可能忽略 `accept` 或 `capture`，导致不同入口打开相同选择器。接入方可以按入口配置 `input.mediaPicker` 自行接管；UIKit 不识别平台，也不内置企业微信、飞书或其他平台 SDK。未配置的入口保持原生行为。
+
+```ts
+import type {
+  ChatConfig,
+  ChatMediaPickerContext,
+  ChatMediaPickerResult,
+} from '@easemob-community/uikit-im'
+
+const chatConfig: ChatConfig = {
+  input: {
+    mediaPicker: {
+      // 只接管视频入口，相册、拍摄、文件仍走系统默认选择器
+      video: async (_context: ChatMediaPickerContext): Promise<ChatMediaPickerResult> => {
+        // 在首个 await 前调用宿主选择 API，以保留用户激活。
+        // chooseVideoFiles 由接入方实现，负责平台鉴权和临时文件读取。
+        const files = await chooseVideoFiles()
+        return files.map((file, index) => {
+          if (file instanceof File)
+            return file
+          return new File([file], `video-${Date.now()}-${index}.mp4`, {
+            type: file.type || 'video/mp4',
+          })
+        })
+      },
+    },
+  },
+}
+```
+
+`mediaPicker` 支持 `album`、`camera`、`video`、`file` 四个 key，handler 接收以下上下文：
+
+```ts
+interface ChatMediaPickerContext {
+  source: 'album' | 'camera' | 'video' | 'file'
+  accept: string
+  multiple: boolean
+  capture?: 'environment'
+}
+```
+
+- **返回值**：支持 `File[] | FileList`；空数组或空 FileList 表示用户取消，不发送消息，也不再打开原生选择器。
+- **异常**：handler 抛错或 Promise reject 时显示“选择失败，请重试”，不会异步回落原生选择器。平台取消请返回空集合，不要以 reject 表示取消。
+- **用户激活**：是否接管在点击时同步决定。handler 会在点击调用栈中立即执行，应在首个 `await` 前调用宿主选择 API。
+- **会话安全**：点击时绑定来源会话；等待返回期间切换会话或输入组件卸载后，本次结果会被丢弃，不会发送到切换后的会话。
+- **文件转换**：平台返回的 localId、`ttfile://` 等临时路径不能直接作为 UIKit 上传结果；接入方需读取内容并转换成带可靠 `name`、`type` 的 File。
+- **视频格式**：建议选择或生成接收端普遍可播放的 MP4（H.264/AAC）；UIKit 不做录制或转码。
+
 ## API
 
 <!-- @include: ../.vitepress/gen/chat-container.md -->

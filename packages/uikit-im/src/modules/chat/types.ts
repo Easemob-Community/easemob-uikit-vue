@@ -97,6 +97,32 @@ export interface ConversationRestrictionConfig {
   renderText?: (context: ConversationRestrictionContext) => string | null | undefined
 }
 
+/** H5 媒体选择入口 / H5 media picker entry */
+export type ChatMediaPickerSource = 'album' | 'camera' | 'video' | 'file'
+
+/** H5 媒体选择上下文 / H5 media picker context */
+export interface ChatMediaPickerContext {
+  /** 被点击的内置入口 / Built-in entry that was clicked */
+  source: ChatMediaPickerSource
+  /** 与默认 input accept 一致的提示 / Same hint as the default input accept */
+  accept: string
+  /** 是否允许多选 / Whether multiple files may be selected */
+  multiple: boolean
+  /** 默认采集倾向，仅拍摄/视频入口为 environment / Preferred live capture device */
+  capture?: 'environment'
+}
+
+/** 外部接管返回的文件集合；空集合表示取消 / Files returned by an external picker; an empty collection means cancellation */
+export type ChatMediaPickerResult = File[] | FileList
+
+/** 外部媒体选择函数 / External media picker handler */
+export type ChatMediaPickerHandler = (
+  context: ChatMediaPickerContext,
+) => ChatMediaPickerResult | Promise<ChatMediaPickerResult>
+
+/** 按入口配置外部接管；未配置的入口保持原生行为 / Per-entry external handlers; unconfigured entries keep native behavior */
+export type ChatMediaPickerConfig = Partial<Record<ChatMediaPickerSource, ChatMediaPickerHandler>>
+
 /** 聊天页面全局配置 */
 export interface ChatConfig {
   /** 是否启用草稿功能（切换会话时自动保存/恢复输入内容），默认 true；PC 复合模式在页面内保留图文/视频/文件快照 / Whether drafts are saved and restored on conversation switch; PC multi-body drafts retain attachments for the page lifetime */
@@ -392,6 +418,8 @@ export interface ChatConfig {
       /** 提及功能（@），默认 true */
       mention?: boolean
     }
+    /** H5 媒体选择外部接管；按入口配置，未配置入口保持原生行为 / External H5 media picker handlers; unconfigured entries keep native behavior */
+    mediaPicker?: ChatMediaPickerConfig
     /** 是否自动聚焦输入框，默认 false */
     autoFocus?: boolean
     /** 聚焦边框色。默认保持容器边框色（聚焦高亮由主色 20% 外环 --uikit-input-focus-ring 承担）；显式传入时聚焦态边框改用该色 */
