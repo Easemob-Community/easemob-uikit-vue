@@ -1,6 +1,6 @@
 # Changelog
 
-## @easemob-community/uikit-im 3.16.0-beta.1 (2026-12-08)
+## @easemob-community/uikit-im 3.16.0 (2026-12-08)
 
 ### 新增
 
