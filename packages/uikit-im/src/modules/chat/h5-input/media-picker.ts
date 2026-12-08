@@ -29,3 +29,18 @@ export function resolveMediaMessageType(source: ChatMediaPickerSource, file: Fil
     return MESSAGE_TYPE.IMAGE
   return source
 }
+
+export async function sendMediaBatch(
+  files: readonly File[],
+  types: MediaMessageType | MediaMessageType[],
+  senders: Record<MediaMessageType, (file: File) => Promise<unknown>>,
+): Promise<unknown> {
+  const fileTypes = typeof types === 'string' ? files.map(() => types) : types
+  if (fileTypes.length !== files.length)
+    throw new Error('Media batch types must match files')
+
+  let lastMessage: unknown
+  for (const [index, file] of files.entries())
+    lastMessage = await senders[fileTypes[index]](file)
+  return lastMessage
+}

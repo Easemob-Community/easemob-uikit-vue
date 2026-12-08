@@ -25,7 +25,7 @@ const props = withDefaults(defineProps<H5InputProps>(), {
 
 const emit = defineEmits<{
   (e: 'send', text: string, mentionList?: MentionContact[]): void
-  (e: 'send-file', type: 'image' | 'file' | 'video', files: FileList | File[]): void
+  (e: 'send-file', type: MediaMessageType | MediaMessageType[], files: FileList | File[]): void
   (e: 'voice-start'): void
   (e: 'voice-end', duration: number): void
   (e: 'voice-cancel'): void
@@ -294,7 +294,10 @@ const mediaPickerRequests: Record<ChatMediaPickerSource, ChatMediaPickerContext>
   file: { source: 'file', accept: '', multiple: false },
 }
 
-const nativePickerConversationIds = new Map<ChatMediaPickerSource, string | undefined>()
+const nativePickerRequests = new Map<ChatMediaPickerSource, {
+  conversationId: string | undefined
+  generation: number
+}>()
 let mediaPickerLifecycleGeneration = 0
 
 function clickNativeMediaInput(source: ChatMediaPickerSource) {
@@ -333,13 +336,20 @@ function openMediaPicker(source: ChatMediaPickerSource) {
   const sourceConversationId = props.conversationId
   const handler = props.config?.mediaPicker?.[source]
   if (!handler) {
-    nativePickerConversationIds.set(source, sourceConversationId)
+    nativePickerRequests.set(source, {
+      conversationId: sourceConversationId,
+      generation: mediaPickerLifecycleGeneration,
+    })
     clickNativeMediaInput(source)
     return
   }
   void runExternalMediaPicker(source, handler, sourceConversationId, mediaPickerLifecycleGeneration)
   activePanel.value = 'none'
 }
+
+watch(() => props.conversationId, () => {
+  mediaPickerLifecycleGeneration += 1
+})
 
 /** 更多面板网格入口（按 features 开关显隐） */
 const moreItems = computed(() => {
@@ -384,27 +394,20 @@ function emitPickedFiles(
 ) {
   if (sourceConversationId !== undefined && sourceConversationId !== (props.conversationId || ''))
     return
-  const groups = new Map<MediaMessageType, File[]>()
-  for (const file of Array.from(files)) {
-    const type = resolveMediaMessageType(source, file)
-    const group = groups.get(type)
-    if (group)
-      group.push(file)
-    else
-      groups.set(type, [file])
-  }
-  for (const [type, group] of groups)
-    emit('send-file', type, group)
+  const fileList = Array.from(files)
+  const types = fileList.map(file => resolveMediaMessageType(source, file))
+  emit('send-file', source === 'album' ? types : types[0], fileList)
 }
 
 /** 文件选择完成：发送并关闭更多面板 */
 function onFileSelected(source: ChatMediaPickerSource, event: Event) {
   const input = event.target as HTMLInputElement
   const files = input.files
-  const sourceConversationId = nativePickerConversationIds.get(source)
-  nativePickerConversationIds.delete(source)
+  const request = nativePickerRequests.get(source)
+  nativePickerRequests.delete(source)
   if (files && files.length > 0) {
-    emitPickedFiles(source, files, sourceConversationId)
+    if (!request || request.generation === mediaPickerLifecycleGeneration)
+      emitPickedFiles(source, files, request?.conversationId)
     input.value = ''
   }
   activePanel.value = 'none'

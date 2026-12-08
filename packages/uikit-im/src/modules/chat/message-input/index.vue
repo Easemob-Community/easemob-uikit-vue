@@ -15,6 +15,8 @@ import type { ConversationInputRestriction } from '../../../composables/conversa
 import QuoteBar from '../quote/quote-bar.vue'
 import type { ChatConfig, ChatSendHooks, MentionContact } from '../types'
 import H5Input from '../h5-input/h5-input.vue'
+import { sendMediaBatch } from '../h5-input/media-picker'
+import type { MediaMessageType } from '../h5-input/media-picker'
 import SimpleInput from './simple-input.vue'
 import RichInput from './rich-input.vue'
 import EditingBar from './editing-bar.vue'
@@ -392,7 +394,7 @@ const pendingBlobUrls = new Set<string>()
 
 /** 发送文件消息 */
 async function handleSendFile(
-  type: 'image' | 'file' | 'video',
+  type: MediaMessageType | MediaMessageType[],
   files: FileList | File[] | File | string,
   mentionList?: MentionContact[],
   videoDuration?: number,
@@ -427,25 +429,23 @@ async function handleSendFile(
     return false
 
   const ext = buildExtWithMentions(context.quote, mentionList)
-  const canSend = await runBeforeSend({ type })
+  const firstType = Array.isArray(type) ? type[0] : type
+  if (!firstType)
+    return false
+  const canSend = await runBeforeSend({ type: firstType })
   if (!canSend || !isCurrentConversation(context.conversationId))
     return false
 
   // 多选文件逐条发送；任一失败即中断，避免部分成功后继续刷消息
   try {
-    let lastMsg: any
-    for (const file of fileList) {
-      if (type === MESSAGE_TYPE.IMAGE) {
-        lastMsg = await sendImageMessage(file, groupReadReceiptConfig.value, ext)
-      }
-      else if (type === MESSAGE_TYPE.VIDEO) {
+    const lastMsg = await sendMediaBatch(fileList, type, {
+      [MESSAGE_TYPE.IMAGE]: file => sendImageMessage(file, groupReadReceiptConfig.value, ext),
+      [MESSAGE_TYPE.VIDEO]: async (file) => {
         const duration = videoDuration ?? await getVideoDuration(file)
-        lastMsg = await sendVideoMessage(file, duration, groupReadReceiptConfig.value, ext)
-      }
-      else {
-        lastMsg = await sendFileMessage(file, groupReadReceiptConfig.value, ext)
-      }
-    }
+        return sendVideoMessage(file, duration, groupReadReceiptConfig.value, ext)
+      },
+      [MESSAGE_TYPE.FILE]: file => sendFileMessage(file, groupReadReceiptConfig.value, ext),
+    })
     notifySendSuccess(context)
     runAfterSend(lastMsg)
     clearQuoteForSend(context)

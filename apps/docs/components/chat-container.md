@@ -198,7 +198,7 @@ H5 的相册、拍摄、视频、文件默认使用标准 `<input type="file">`�
 
 | 入口 | 默认声明 | 默认行为 |
 | --- | --- | --- |
-| 相册 | `accept="image/*,video/*" multiple` | 多选图片和视频，并按真实文件类型分别发送 |
+| 相册 | `accept="image/*,video/*" multiple` | 多选图片和视频，按真实文件类型与选择顺序逐条发送，任一失败即中断 |
 | 拍摄 | `accept="image/*" capture="environment"` | 优先调用后置相机拍照 |
 | 视频 | `accept="video/*" capture="environment"` | 优先调用后置相机录像 |
 | 文件 | 不限 `accept` | 选择通用文件 |

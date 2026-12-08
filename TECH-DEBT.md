@@ -91,7 +91,7 @@
 - **现象**：企业微信等 Android WebView 中四个入口可能都打开同一个“安全访问”选择器；相册看不到已拍视频，视频入口不能直接录像。标准 H5 声明本身也存在缺口：相册只接受图片，视频没有 capture。
 - **根因与边界**：`h5-input.vue` 相册为 `accept="image/*"` 且整批按图片发送，拍摄只有布尔 capture，视频为 `accept="video/*"` 无 capture。Android `WebChromeClient.FileChooserParams` 将 accept/capture 交给宿主处理，宿主可以不支持实时采集，因此纯前端无法保证所有 WebView 行为一致。
 - **修复（2026-12-08，待真机验收）**：默认相册改为 `image/*,video/*` 多选并按 MIME/扩展名分流图片、视频、普通文件；拍摄与视频补 `capture="environment"`。`ChatConfig.input.mediaPicker` 新增按入口可选外部 hook，接入方自行决定是否接管并返回 `File[] | FileList`，未配置入口同步打开原生选择器；取消不回退、失败提示、混合相册分流均复用既有发送链路。点击时绑定来源会话，切换会话或组件卸载后丢弃 pending 结果，避免异步返回误发新会话。不识别 UA、不内置厂牌 SDK、不引入 MediaRecorder。
-- **自动验证**：H5 input 与 media-picker 共 18 项测试通过，覆盖默认声明、混合类型、同步原生回落、指定入口接管、空结果、异常、重复选择、跨会话与卸载丢弃。2026-12-08 发布前复验通过，im 类型检查与构建、demo 类型检查、docs API 引用检查均通过。
+- **自动验证**：H5 input 与 media-picker 共 23 项测试通过，覆盖默认声明、混合类型、同步原生回落、指定入口接管、空结果、异常、重复选择、跨会话往返与卸载丢弃，以及混合批次串行发送和失败中断。2026-12-08 发布前复验通过，im 全量 343 项测试、类型检查与构建、demo 类型检查、docs API 引用检查均通过。
 - **待真机验收**：Android Chrome、iOS Safari、企业微信 Android/iOS WebView 及接入方目标宿主；验证相册视频可见、直接拍照/录像、外部接管不双弹窗和上传成功。
 - **关联 skill**：`uikit-h5-adaptation` / `uikit-component-authoring`
 

@@ -71,7 +71,7 @@ describe('h5 input bottom spacing', () => {
 })
 
 interface SendFileCall {
-  type: 'image' | 'file' | 'video'
+  type: 'image' | 'file' | 'video' | Array<'image' | 'file' | 'video'>
   files: FileList | File[]
 }
 
@@ -124,7 +124,7 @@ describe('h5 input media selection', () => {
     expect(file.multiple).toBe(false)
   })
 
-  it('混合相册按实际文件类型分别发送图片、视频和普通文件', async () => {
+  it('混合相册按选择顺序发出单个带逐文件类型的批次', async () => {
     const { sendFileCalls } = mountMediaInput()
     const input = host!.querySelector<HTMLInputElement>('input[type="file"]')!
     const image = new File(['image'], 'photo.jpg', { type: 'image/jpeg' })
@@ -135,10 +135,9 @@ describe('h5 input media selection', () => {
     input.dispatchEvent(new Event('change'))
     await nextTick()
 
-    expect(sendFileCalls.map(call => call.type)).toEqual(['image', 'video', 'file'])
-    expect(Array.from(sendFileCalls[0].files)).toEqual([image])
-    expect(Array.from(sendFileCalls[1].files)).toEqual([video])
-    expect(Array.from(sendFileCalls[2].files)).toEqual([document])
+    expect(sendFileCalls).toHaveLength(1)
+    expect(sendFileCalls[0].type).toEqual(['image', 'video', 'file'])
+    expect(Array.from(sendFileCalls[0].files)).toEqual([image, video, document])
   })
 
   it('未配置接管时四个入口在原点击调用栈中打开原生选择器', async () => {
@@ -271,6 +270,70 @@ describe('h5 input media selection', () => {
     app!.unmount()
     resolvePicker([new File(['video'], 'recorded.mp4', { type: MP4_MIME })])
     await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(sendFileCalls).toEqual([])
+  })
+
+  it('外部接管等待期间从 A 切到 B 再切回 A 仍丢弃旧结果', async () => {
+    let resolvePicker!: (files: File[]) => void
+    const handler = vi.fn(() => new Promise<File[]>((resolve) => {
+      resolvePicker = resolve
+    }))
+    const { sendFileCalls, setConversationId } = mountMediaInput(
+      { mediaPicker: { video: handler } },
+      'conversation-a',
+    )
+    const items = await openMorePanel()
+    items[2].dispatchEvent(new MouseEvent('click'))
+
+    setConversationId('conversation-b')
+    await nextTick()
+    setConversationId('conversation-a')
+    await nextTick()
+    resolvePicker([new File(['video'], 'recorded.mp4', { type: MP4_MIME })])
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(sendFileCalls).toEqual([])
+  })
+
+  it('外部接管等待期间切换会话后不在新会话显示旧请求错误', async () => {
+    let rejectPicker!: (error: Error) => void
+    const handler = vi.fn(() => new Promise<File[]>((_, reject) => {
+      rejectPicker = reject
+    }))
+    const { sendFileCalls, setConversationId } = mountMediaInput(
+      { mediaPicker: { video: handler } },
+      'conversation-a',
+    )
+    const items = await openMorePanel()
+    items[2].dispatchEvent(new MouseEvent('click'))
+
+    setConversationId('conversation-b')
+    await nextTick()
+    rejectPicker(new Error('permission denied'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+
+    expect(sendFileCalls).toEqual([])
+    expect(useToast().state.value.visible).toBe(false)
+  })
+
+  it('原生选择等待期间从 A 切到 B 再切回 A 仍丢弃旧结果', async () => {
+    const { sendFileCalls, setConversationId } = mountMediaInput({}, 'conversation-a')
+    const input = host!.querySelector<HTMLInputElement>('input[type="file"]')!
+    vi.spyOn(input, 'click').mockImplementation(() => {})
+    const items = await openMorePanel()
+    items[0].dispatchEvent(new MouseEvent('click'))
+    Object.defineProperty(input, 'files', {
+      value: [new File(['image'], 'photo.jpg', { type: 'image/jpeg' })],
+      configurable: true,
+    })
+
+    setConversationId('conversation-b')
+    await nextTick()
+    setConversationId('conversation-a')
+    await nextTick()
+    input.dispatchEvent(new Event('change'))
+    await nextTick()
 
     expect(sendFileCalls).toEqual([])
   })
