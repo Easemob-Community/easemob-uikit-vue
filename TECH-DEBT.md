@@ -86,6 +86,13 @@
 - **关联**：[H5-PULL-REFRESH-FIX-PLAN.md](docs/H5-PULL-REFRESH-FIX-PLAN.md)。
 - **关联 skill**：`uikit-h5-adaptation` / `uikit-sdk-adapter-architecture` / `uikit-component-authoring`
 
+### [ ] D165. 独立消费者关闭 `skipLibCheck` 时依赖声明检查失败
+
+- **现象**：2026-12-08 从官方 registry 安装 `uikit-im@3.16.0`、`uikit-sdk-websdk5@1.8.0` 后，严格 `vue-tsc --noEmit` 出现三类错误：多个 container 生成声明的 `$emit` 交叉类型重复 `event` 参数；`@vueuse/core` 缺少 Web Bluetooth 类型；`easemob-websdk@5.2.1` 引用 `protobufjs/light` 但其依赖声明未包含 `protobufjs`。
+- **影响与边界**：仓库及本次独立工程的标准配置均为 `skipLibCheck: true`，该配置下类型检查、Vite 构建和首屏渲染通过；关闭后会影响严格检查依赖声明的消费者，不能只用仓库内类型检查判定此项已修复。
+- **建议修法**：分别确认 Vue 声明生成器对多事件 `$emit` 交叉类型的兼容方案、VueUse 所需 DOM 类型版本，以及上游 SDK 的 `protobufjs` 运行时/类型依赖归属；在独立工程中保留 `skipLibCheck: false` 的回归入口。
+- **关联 skill**：`uikit-release-build` / `uikit-sdk-adapter-architecture`
+
 ### [ ] D164. H5 相册/拍摄/视频/文件入口趋同，视频不可见且不能直接录像
 
 - **现象**：企业微信等 Android WebView 中四个入口可能都打开同一个“安全访问”选择器；相册看不到已拍视频，视频入口不能直接录像。标准 H5 声明本身也存在缺口：相册只接受图片，视频没有 capture。

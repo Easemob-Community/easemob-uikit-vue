@@ -19,13 +19,15 @@
 
 仓库外新建最小 Vue3 工程（create-vue 默认模板），只依赖发布产物：
 
-- [ ] `npm i <uikit-tgz>`（或 registry 安装）后 `vite dev` 可启动、首屏无报错。
+- [x] `npm i <uikit-tgz>`（或 registry 安装）后 `vite dev` 可启动、首屏无报错。
+  - 结果（2026-12-08，`uikit-im@3.16.0`）：独立 Vue 3.5.41 + Pinia 2.3.1 工程从官方 registry 安装，Vite 首屏正常渲染；`ChatConfig.input.mediaPicker` 与相关公开类型可由包根导入。仓库标准 `skipLibCheck: true` 下 `vue-tsc --noEmit` 通过；关闭时仍有依赖声明错误，登记 D165。
 - [ ] 全量引入：`import UIKit from '@easemob-community/uikit-im'` + `app.use(UIKit)` 后组件渲染**有样式**。
 - [ ] ⚠️ **主题样式引入方式**：验证 `quickstart.md:18` 的声明「入口已内置主题样式，接入后无需单独引入 CSS」是否成立。
   - 现状证据（2026-08-15 核查）：lib 构建 `cssCodeSplit: false` 把 CSS 提取为独立 `theme/index.css`，`dist/easemob-uikit-im.js` 内**无任何 CSS 导入**；demo 自身也是靠 `apps/demo/src/main.ts:5` 的 `import '@easemob-community/uikit-im/theme'` 引入的。→ **大概率消费者必须手动引 `@easemob-community/uikit-im/theme`**，若属实需修 quickstart 文档与 README。
   - 记录：不引 theme.css 时组件是否无样式？引了之后是否正常？
 - [ ] 按需引入：`unplugin-vue-components` + `EasemobUIKitResolver` 组合下 `Em*` 组件可用、样式仍生效。
-- [ ] `vite build` 成功，无 peer 依赖版本冲突告警（vue `^3.3.0` / pinia `^2.1.0` 与宿主项目实际版本组合）。
+- [x] `vite build` 成功，无 peer 依赖版本冲突告警（vue `^3.3.0` / pinia `^2.1.0` 与宿主项目实际版本组合）。
+  - 结果（2026-12-08，`uikit-im@3.16.0`）：生产构建通过，主题 CSS 正常进入产物；仅有既有 SDK PURE 注释位置及大 chunk 警告，无 peer 冲突。
 - [ ] UMD 产物（`easemob-uikit-im.umd.cjs`）：非构建环境（CDN script 标签 + `app.use(EasemobUIKit)`）可用。
 
 ### A3. 验证流程固化（可选，建议做）
