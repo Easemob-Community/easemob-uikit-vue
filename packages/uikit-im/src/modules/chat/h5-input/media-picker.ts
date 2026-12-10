@@ -34,13 +34,17 @@ export async function sendMediaBatch(
   files: readonly File[],
   types: MediaMessageType | MediaMessageType[],
   senders: Record<MediaMessageType, (file: File) => Promise<unknown>>,
+  canSend: () => boolean = () => true,
 ): Promise<unknown> {
   const fileTypes = typeof types === 'string' ? files.map(() => types) : types
   if (fileTypes.length !== files.length)
     throw new Error('Media batch types must match files')
 
   let lastMessage: unknown
-  for (const [index, file] of files.entries())
+  for (const [index, file] of files.entries()) {
+    if (!canSend())
+      break
     lastMessage = await senders[fileTypes[index]](file)
+  }
   return lastMessage
 }

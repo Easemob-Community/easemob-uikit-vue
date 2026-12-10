@@ -10,6 +10,18 @@ export function canUseConversationForSend(expectedId: string, currentId?: string
   return Boolean(expectedId) && expectedId === currentId
 }
 
+export async function sendWithConversationGuard<T, R>(
+  expectedId: string,
+  getCurrentId: () => string | undefined,
+  prepare: () => T | Promise<T>,
+  send: (value: T) => R | Promise<R>,
+): Promise<R | undefined> {
+  const prepared = await prepare()
+  if (!canUseConversationForSend(expectedId, getCurrentId()))
+    return undefined
+  return send(prepared)
+}
+
 export type MultiBodySendPlan
   = | { kind: 'empty' }
     | { kind: 'tooMany', count: number }

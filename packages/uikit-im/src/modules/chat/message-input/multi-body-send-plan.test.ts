@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MESSAGE_TYPE } from '@easemob-community/uikit-core'
 import type { MultiBodySegmentInput } from '@easemob-community/uikit-core'
-import { canUseConversationForSend, resolveMultiBodySendPlan, settleInputDraftSend } from './multi-body-send-plan'
+import { canUseConversationForSend, resolveMultiBodySendPlan, sendWithConversationGuard, settleInputDraftSend } from './multi-body-send-plan'
 
 const text: MultiBodySegmentInput = { type: MESSAGE_TYPE.TEXT, content: 'hello' }
 const image: MultiBodySegmentInput = { type: MESSAGE_TYPE.IMAGE, originalUrl: 'https://example.com/a.png' }
@@ -68,5 +68,37 @@ describe('canUseConversationForSend', () => {
     expect(canUseConversationForSend('conversation-a', 'conversation-a')).toBe(true)
     expect(canUseConversationForSend('conversation-a', 'conversation-b')).toBe(false)
     expect(canUseConversationForSend('', 'conversation-a')).toBe(false)
+  })
+})
+
+describe('sendWithConversationGuard', () => {
+  it('does not send when the conversation changes during asynchronous preparation', async () => {
+    let currentId = 'conversation-a'
+    const send = vi.fn()
+
+    const result = await sendWithConversationGuard(
+      'conversation-a',
+      () => currentId,
+      async () => {
+        currentId = 'conversation-b'
+        return 'prepared-file'
+      },
+      send,
+    )
+
+    expect(result).toBeUndefined()
+    expect(send).not.toHaveBeenCalled()
+  })
+
+  it('sends the prepared value when the captured conversation is still current', async () => {
+    const send = vi.fn(async (value: string) => value)
+
+    await expect(sendWithConversationGuard(
+      'conversation-a',
+      () => 'conversation-a',
+      async () => 'prepared-file',
+      send,
+    )).resolves.toBe('prepared-file')
+    expect(send).toHaveBeenCalledWith('prepared-file')
   })
 })

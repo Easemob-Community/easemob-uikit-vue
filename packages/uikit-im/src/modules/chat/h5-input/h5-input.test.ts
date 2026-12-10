@@ -59,6 +59,36 @@ describe('h5 input focus', () => {
     expect(focus).toHaveBeenCalledOnce()
     expect(document.activeElement).toBe(textarea)
   })
+
+  it('语音模式下主动设置文本时切回文本输入框', async () => {
+    const inputRef = mountInput()
+    host!.querySelector<HTMLButtonElement>('.h5-input__icon-btn')!.click()
+    await nextTick()
+
+    expect(host!.querySelector('textarea')).toBeNull()
+    expect(host!.querySelector('.h5-input__voice-btn')).not.toBeNull()
+
+    inputRef.value?.setText('重新编辑')
+    await nextTick()
+
+    const textarea = host!.querySelector<HTMLTextAreaElement>('textarea')!
+    expect(textarea.value).toBe('重新编辑')
+    expect(document.activeElement).toBe(textarea)
+    expect(host!.querySelector('.h5-input__voice-btn')).toBeNull()
+  })
+
+  it('语音模式下恢复草稿时不主动切换输入模式', async () => {
+    const inputRef = mountInput()
+    host!.querySelector<HTMLButtonElement>('.h5-input__icon-btn')!.click()
+    await nextTick()
+
+    inputRef.value?.setText('已有草稿', false)
+    await nextTick()
+
+    expect(host!.querySelector('textarea')).toBeNull()
+    expect(host!.querySelector('.h5-input__voice-btn')).not.toBeNull()
+    expect(inputRef.value?.getText()).toBe('已有草稿')
+  })
 })
 
 describe('h5 input bottom spacing', () => {

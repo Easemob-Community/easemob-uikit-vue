@@ -562,11 +562,12 @@ function onSelectSticker(sticker: EmojiStickerItem, packId: string) {
   emit('sticker-select', sticker, packId)
 }
 
-/** 设置输入文本；shouldFocus=false 时仅恢复内容，不主动聚焦 */
+/** 设置输入文本；shouldFocus=false 时仅恢复内容，不主动聚焦或切换输入模式 */
 function setText(value: string, shouldFocus = true) {
   text.value = value
   mentionList.value = []
   if (shouldFocus) {
+    isVoiceMode.value = false
     nextTick(() => {
       textareaRef.value?.focus()
     })

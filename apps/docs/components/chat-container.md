@@ -251,6 +251,35 @@ interface ChatMediaPickerContext {
 - **文件转换**：平台返回的 localId、`ttfile://` 等临时路径不能直接作为 UIKit 上传结果；接入方需读取内容并转换成带可靠 `name`、`type` 的 File。
 - **视频格式**：建议选择或生成接收端普遍可播放的 MP4（H.264/AAC）；UIKit 不做录制或转码。
 
+## 业务扩展字段（resolveExt）
+
+`config.hooks.resolveExt` 在内置引用、`@提及` 等扩展生成后执行，用于为文本、复合、图片、文件、视频、语音和表情消息追加业务字段。`beforeSend` 会收到包含最终 `ext` 的消息预览；`resolveExt` 抛错时阻止发送，避免缺少必需业务字段的消息上行。
+
+```ts
+const chatConfig: ChatConfig = {
+  hooks: {
+    resolveExt: ({ conversationId, conversationType, messageType }) => ({
+      biz: {
+        session: {
+          id: 'session-123',
+          scene: 'customer-service',
+        },
+        conversationId,
+        conversationType,
+        messageType,
+      },
+    }),
+    beforeSend: (message) => {
+      return Boolean(message.ext?.biz)
+    },
+  },
+}
+```
+
+- **顶层合并**：业务字段与 UIKit 内置字段按顶层 key 合并；`msgQuote`、`em_at_list` 等内置字段最后写入，不能被同名业务字段覆盖。
+- **嵌套透传**：业务字段可以是任意多级合法 JSON 对象或数组，UIKit 不做深合并或结构改写，接收方按自己的业务协议解析，例如 `ext.biz.session.id`。
+- **发送范围**：该钩子作用于 `EmMessageInput` / `EmChatContainer` 的内置发送链路；直接调用 `useChat().sendTextMessage()` 时仍通过方法自身的 `ext` 参数传入。
+
 ## API
 
 <!-- @include: ../.vitepress/gen/chat-container.md -->

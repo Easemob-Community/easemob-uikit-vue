@@ -68,4 +68,21 @@ describe('sendMediaBatch', () => {
     expect(video).toHaveBeenCalledOnce()
     expect(file).not.toHaveBeenCalled()
   })
+
+  it('stops before the next file when the captured conversation is no longer current', async () => {
+    const files = [
+      new File(['image-a'], 'a.jpg', { type: 'image/jpeg' }),
+      new File(['image-b'], 'b.jpg', { type: 'image/jpeg' }),
+    ]
+    let current = true
+    const image = vi.fn(async (file: File) => {
+      current = false
+      return file
+    })
+
+    await sendMediaBatch(files, 'image', { image, video: image, file: image }, () => current)
+
+    expect(image).toHaveBeenCalledTimes(1)
+    expect(image).toHaveBeenCalledWith(files[0])
+  })
 })

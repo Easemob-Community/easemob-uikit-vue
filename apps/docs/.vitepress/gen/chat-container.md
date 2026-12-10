@@ -35,10 +35,11 @@
 
 > 消息发送拦截钩子
 
-| 属性         | 类型                                                             | 默认值 | 说明                   |
+| 属性         | 类型                                                                                                   | 默认值 | 说明                                                                                                            |
 | --- | --- | --- | --- |
-| beforeSend | `(message: Partial<UiMessage>) => boolean \| Promise<boolean>` | —   | 发送前拦截，返回 false 则阻止发送 |
-| afterSend  | `(message: UiMessage) => void`                                 | —   | 发送成功后的回调             |
+| resolveExt | `(context: ResolveMessageExtContext) => Record<string, unknown> \| Promise<Record<string, unknown>>` | —   | 解析业务扩展字段；在内置扩展生成后调用，内置字段覆盖同名字段 / Resolve business ext after built-in fields; built-in fields win on conflicts |
+| beforeSend | `(message: Partial<UiMessage>) => boolean \| Promise<boolean>`                                       | —   | 发送前拦截，返回 false 则阻止发送                                                                                          |
+| afterSend  | `(message: UiMessage) => void`                                                                       | —   | 发送成功后的回调                                                                                                      |
 
 #### config.header {#config-header}
 

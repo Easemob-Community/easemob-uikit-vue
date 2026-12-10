@@ -29,6 +29,8 @@ export { default as EmForwardModal } from './forward-modal/forward-modal.vue'
 // Types
 export type {
   ChatConfig,
+  ChatSendHooks,
+  ResolveMessageExtContext,
   ChatDrawerProps,
   ChatDrawerSlotScope,
   ChatInfoDrawerPage,
