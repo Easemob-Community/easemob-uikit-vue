@@ -289,11 +289,11 @@ async function handleSendText(text: string, mentionList?: MentionContact[], cont
       return false
     }
   }
-  const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), MESSAGE_TYPE.TEXT, context)
-  const canSend = await runBeforeSend({ type: MESSAGE_TYPE.TEXT, body: { content: text }, ext })
-  if (!canSend || !isCurrentConversation(context.conversationId))
-    return false
   try {
+    const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), MESSAGE_TYPE.TEXT, context)
+    const canSend = await runBeforeSend({ type: MESSAGE_TYPE.TEXT, body: { content: text }, ext })
+    if (!canSend || !isCurrentConversation(context.conversationId))
+      return false
     const msg = await sendTextMessage(text, ext)
     notifySendSuccess(context)
     runAfterSend(msg)
@@ -313,11 +313,11 @@ async function sendComposedMultiBody(
   mentionList?: MentionContact[],
   context = createSendContext(true),
 ): Promise<boolean> {
-  const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), MESSAGE_TYPE.MULTI_BODY, context)
-  const canSend = await runBeforeSend({ type: MESSAGE_TYPE.MULTI_BODY, body: toMultiBodyPreview(bodies), ext })
-  if (!canSend || !isCurrentConversation(context.conversationId))
-    return false
   try {
+    const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), MESSAGE_TYPE.MULTI_BODY, context)
+    const canSend = await runBeforeSend({ type: MESSAGE_TYPE.MULTI_BODY, body: toMultiBodyPreview(bodies), ext })
+    if (!canSend || !isCurrentConversation(context.conversationId))
+      return false
     const msg = await sendMultiBodyMessage(bodies, ext, groupReadReceiptConfig.value)
     notifySendSuccess(context)
     runAfterSend(msg)
@@ -419,11 +419,11 @@ async function handleSendFile(
   if (typeof files === 'string') {
     if (type !== MESSAGE_TYPE.IMAGE)
       return false
-    const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), type, context)
-    const canSend = await runBeforeSend({ type, ext })
-    if (!canSend || !isCurrentConversation(context.conversationId))
-      return false
     try {
+      const ext = await resolveOutgoingExt(buildExtWithMentions(context.quote, mentionList), type, context)
+      const canSend = await runBeforeSend({ type, ext })
+      if (!canSend || !isCurrentConversation(context.conversationId))
+        return false
       const msg = await sendImageMessage(files, groupReadReceiptConfig.value, ext)
       notifySendSuccess(context)
       runAfterSend(msg)
@@ -461,6 +461,14 @@ async function handleSendFile(
     }
     return { ext }
   }
+  const completeMediaSend = (message: unknown) => {
+    if (!message)
+      return undefined
+    notifySendSuccess(context)
+    runAfterSend(message)
+    clearQuoteForSend(context)
+    return message
+  }
 
   // 多选文件逐条发送；任一失败即中断，避免部分成功后继续刷消息
   try {
@@ -469,42 +477,39 @@ async function handleSendFile(
         const prepared = await prepareMediaSend(MESSAGE_TYPE.IMAGE)
         if (!prepared)
           return undefined
-        return sendWithConversationGuard(
+        return completeMediaSend(await sendWithConversationGuard(
           context.conversationId,
           () => currentConversation.value?.id,
           () => file,
           currentFile => sendImageMessage(currentFile, groupReadReceiptConfig.value, prepared.ext),
-        )
+        ))
       },
       [MESSAGE_TYPE.VIDEO]: async (file) => {
         const prepared = await prepareMediaSend(MESSAGE_TYPE.VIDEO)
         if (!prepared)
           return undefined
         const duration = videoDuration ?? await getVideoDuration(file)
-        return sendWithConversationGuard(
+        return completeMediaSend(await sendWithConversationGuard(
           context.conversationId,
           () => currentConversation.value?.id,
           () => undefined,
           () => sendVideoMessage(file, duration, groupReadReceiptConfig.value, prepared.ext),
-        )
+        ))
       },
       [MESSAGE_TYPE.FILE]: async (file) => {
         const prepared = await prepareMediaSend(MESSAGE_TYPE.FILE)
         if (!prepared)
           return undefined
-        return sendWithConversationGuard(
+        return completeMediaSend(await sendWithConversationGuard(
           context.conversationId,
           () => currentConversation.value?.id,
           () => file,
           currentFile => sendFileMessage(currentFile, groupReadReceiptConfig.value, prepared.ext),
-        )
+        ))
       },
     }, () => shouldContinue && isCurrentConversation(context.conversationId))
     if (!lastMsg)
       return false
-    notifySendSuccess(context)
-    runAfterSend(lastMsg)
-    clearQuoteForSend(context)
     return true
   }
   catch (e: any) {
@@ -557,7 +562,9 @@ async function confirmPastePreview() {
   for (const file of files) {
     if (!isCurrentConversation(context.conversationId))
       break
-    await handleSendFile(MESSAGE_TYPE.IMAGE, [file], undefined, undefined, context)
+    const sent = await handleSendFile(MESSAGE_TYPE.IMAGE, [file], undefined, undefined, context)
+    if (!sent)
+      break
   }
 }
 
@@ -675,11 +682,11 @@ async function resolveStickerFile(sticker: EmojiStickerItem): Promise<File | str
 async function onStickerSelect(sticker: EmojiStickerItem, packId: string) {
   showEmojiPicker.value = false
   const context = createSendContext(false)
-  const ext = await resolveOutgoingExt(buildStickerExt(sticker, packId, inputConfig.value?.stickerExt), MESSAGE_TYPE.IMAGE, context)
-  const canSend = await runBeforeSend({ type: MESSAGE_TYPE.IMAGE, ext })
-  if (!canSend)
-    return
   try {
+    const ext = await resolveOutgoingExt(buildStickerExt(sticker, packId, inputConfig.value?.stickerExt), MESSAGE_TYPE.IMAGE, context)
+    const canSend = await runBeforeSend({ type: MESSAGE_TYPE.IMAGE, ext })
+    if (!canSend)
+      return
     const msg = await sendWithConversationGuard(
       context.conversationId,
       () => currentConversation.value?.id,
@@ -953,10 +960,18 @@ function handleVoiceEnd(durationFromInput?: number) {
       mediaRecorder = null
 
     if (!isVoiceCancelled && chunks.length > 0) {
+      let wavBlob: Blob
       try {
         const recordedBlob = new Blob(chunks, { type: 'audio/webm' })
         // 转换为 WAV 格式以兼容语音转文字服务（支持 AMR/MP3/WAV/M4A/AAC）
-        const wavBlob = await convertToWav(recordedBlob)
+        wavBlob = await convertToWav(recordedBlob)
+      }
+      catch (err) {
+        logger.error('[MessageInput] 语音格式转换失败:', formatSdkError(err))
+        showToast('语音处理失败，请重试', 'error')
+        return
+      }
+      try {
         const ext = await resolveOutgoingExt(buildExtWithQuote(context.quote), MESSAGE_TYPE.VOICE, context)
         // beforeSend 拦截
         const canSend = await runBeforeSend({ type: MESSAGE_TYPE.VOICE, ext })
@@ -964,29 +979,23 @@ function handleVoiceEnd(durationFromInput?: number) {
           clearQuoteForSend(context)
           return
         }
-        try {
-          const msg = await sendWithConversationGuard(
-            context.conversationId,
-            () => currentConversation.value?.id,
-            () => undefined,
-            () => {
-              clearQuoteForSend(context)
-              return sendAudioMessage(new File([wavBlob], 'voice.wav', { type: 'audio/wav' }), actualDuration, undefined, ext)
-            },
-          )
-          if (msg) {
-            emit('send-success')
-            runAfterSend(msg)
-          }
-        }
-        catch (e: any) {
-          logger.error('[MessageInput] sendAudioMessage failed:', formatSdkError(e))
-          showToast(resolveSdkErrorMessage(e, 'message.send.failed', t), 'error')
+        const msg = await sendWithConversationGuard(
+          context.conversationId,
+          () => currentConversation.value?.id,
+          () => undefined,
+          () => {
+            clearQuoteForSend(context)
+            return sendAudioMessage(new File([wavBlob], 'voice.wav', { type: 'audio/wav' }), actualDuration, undefined, ext)
+          },
+        )
+        if (msg) {
+          emit('send-success')
+          runAfterSend(msg)
         }
       }
-      catch (err) {
-        logger.error('[MessageInput] 语音格式转换失败:', formatSdkError(err))
-        showToast('语音处理失败，请重试', 'error')
+      catch (e: any) {
+        logger.error('[MessageInput] sendAudioMessage failed:', formatSdkError(e))
+        showToast(resolveSdkErrorMessage(e, 'message.send.failed', t), 'error')
       }
     }
   }

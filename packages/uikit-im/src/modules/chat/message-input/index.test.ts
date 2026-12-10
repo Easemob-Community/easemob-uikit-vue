@@ -13,6 +13,12 @@ const state = vi.hoisted(() => ({
   quotedMessage: undefined as any,
   editingMessage: undefined as any,
   inputEmit: undefined as undefined | ((event: any, ...args: any[]) => void),
+  modalConfirm: undefined as undefined | (() => void),
+  emojiStickerSelect: undefined as undefined | ((sticker: { key: string, url: string }, packId: string) => void),
+  errorHandler: vi.fn(),
+  sendSuccess: vi.fn(),
+  clearDraft: vi.fn(),
+  multiBodyCapability: false,
   sendTextMessage: vi.fn(),
   sendImageMessage: vi.fn(),
   sendFileMessage: vi.fn(),
@@ -58,7 +64,7 @@ vi.mock('../../../composables/use-conversation', () => ({
 vi.mock('../../../composables/use-uikit', () => ({
   useUIKit: () => ({
     features: { enableTyping: false },
-    capabilities: { groupReadReceipt: false, multiBodyMessage: false },
+    capabilities: { groupReadReceipt: false, multiBodyMessage: state.multiBodyCapability },
   }),
 }))
 
@@ -76,8 +82,29 @@ vi.mock('../../../composables/use-chat-plugin', () => ({
 
 vi.mock('@easemob-community/uikit-core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@easemob-community/uikit-core')>()
+  const { defineComponent } = await import('vue')
   return {
     ...actual,
+    EmModal: defineComponent({
+      emits: ['confirm', 'cancel', 'update:show'],
+      setup(_, { emit }) {
+        state.modalConfirm = () => emit('confirm')
+        return () => null
+      },
+    }),
+    EmPopup: defineComponent({
+      inheritAttrs: false,
+      setup(_, { slots }) {
+        return () => slots.default?.()
+      },
+    }),
+    EmEmojiPicker: defineComponent({
+      emits: ['select-sticker'],
+      setup(_, { emit }) {
+        state.emojiStickerSelect = (sticker, packId) => emit('select-sticker', sticker, packId)
+        return () => null
+      },
+    }),
     createLogger: () => state.logger,
     useViewport: () => ({ isMobile: ref(false) }),
     useToast: () => ({ show: state.showToast }),
@@ -107,9 +134,16 @@ vi.mock('./simple-input.vue', async () => {
         'contact-card-click',
         'focus',
         'typing',
+        'sticker-select',
       ],
-      setup(_, { emit }) {
+      setup(_, { emit, expose }) {
         state.inputEmit = emit
+        expose({
+          getDraftVersion: () => 0,
+          getDraftPreviewUrls: () => [],
+          clearDraft: state.clearDraft,
+          hasPreviewUrl: () => false,
+        })
         return () => h('div')
       },
     }),
@@ -154,9 +188,10 @@ function mountInput(config: ChatConfig = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   app = createApp({
-    render: () => h(MessageInput, { config }),
+    render: () => h(MessageInput, { config, onSendSuccess: state.sendSuccess }),
   })
   app.use(createPinia())
+  app.config.errorHandler = state.errorHandler
   app.provide(CORE_UIKIT_CONTEXT_KEY, {
     h5: {
       viewport: { width: ref(1024), height: ref(768) },
@@ -186,12 +221,20 @@ beforeEach(() => {
   state.quotedMessage = ref<UiMessage | null>(null)
   state.editingMessage = ref(null)
   state.inputEmit = undefined
+  state.modalConfirm = undefined
+  state.emojiStickerSelect = undefined
+  state.errorHandler = vi.fn()
+  state.sendSuccess = vi.fn()
+  state.clearDraft = vi.fn()
+  state.multiBodyCapability = false
   state.recorders = []
   state.streams = []
   state.clearQuote = vi.fn(() => {
     state.quotedMessage.value = null
   })
-  state.sendImageMessage = vi.fn(async (file: File) => ({ id: file.name }))
+  state.sendTextMessage = vi.fn(async () => ({ id: 'text-message' }))
+  state.sendMultiBodyMessage = vi.fn(async () => ({ id: 'multi-body-message' }))
+  state.sendImageMessage = vi.fn(async (file: File | string) => ({ id: typeof file === 'string' ? file : file.name }))
   state.sendVideoMessage = vi.fn(async (file: File) => ({ id: file.name }))
   state.sendFileMessage = vi.fn(async (file: File) => ({ id: file.name }))
   state.sendAudioMessage = vi.fn(async () => ({ id: 'voice-message' }))
@@ -245,6 +288,14 @@ beforeEach(() => {
     configurable: true,
     value: vi.fn(async () => new ArrayBuffer(8)),
   })
+  Object.defineProperty(URL, 'createObjectURL', {
+    configurable: true,
+    value: vi.fn((file: File) => `blob:${file.name}`),
+  })
+  Object.defineProperty(URL, 'revokeObjectURL', {
+    configurable: true,
+    value: vi.fn(),
+  })
 })
 
 afterEach(() => {
@@ -253,7 +304,94 @@ afterEach(() => {
   app = undefined
   host = undefined
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   vi.clearAllMocks()
+  delete (URL as any).createObjectURL
+  delete (URL as any).revokeObjectURL
+})
+
+async function expectResolverFailure(options: {
+  config?: ChatConfig
+  mode: 'sync' | 'async'
+  trigger: () => void
+  getSendMock: () => ReturnType<typeof vi.fn>
+}) {
+  const error = new Error(`${options.mode} extension failed`)
+  const resolveExt = vi.fn(options.mode === 'sync'
+    ? () => { throw error }
+    : () => Promise.reject(error))
+  const beforeSend = vi.fn(() => true)
+  const afterSend = vi.fn()
+  mountInput({
+    ...options.config,
+    hooks: { ...options.config?.hooks, resolveExt, beforeSend, afterSend },
+  })
+  const originalQuote = quote('quote-a')
+  state.quotedMessage.value = originalQuote
+
+  options.trigger()
+  await flushAsync()
+
+  expect(options.getSendMock()).not.toHaveBeenCalled()
+  expect(beforeSend).not.toHaveBeenCalled()
+  expect(afterSend).not.toHaveBeenCalled()
+  expect(state.clearDraft).not.toHaveBeenCalled()
+  expect(state.quotedMessage.value).toEqual(originalQuote)
+  expect(state.errorHandler).not.toHaveBeenCalled()
+  expect(state.resolveSdkErrorMessage).toHaveBeenCalledWith(error, 'message.send.failed', expect.any(Function))
+  expect(state.showToast).toHaveBeenCalledOnce()
+  expect(state.showToast).toHaveBeenCalledWith(`resolved: ${error.message}`, 'error')
+}
+
+async function confirmPastedFiles(files: File[]) {
+  state.inputEmit?.('image-paste', files)
+  await nextTick()
+  expect(state.modalConfirm).toBeTypeOf('function')
+  state.modalConfirm?.()
+  await flushAsync()
+}
+
+describe('resolveExt send error boundary', () => {
+  it.each(['sync', 'async'] as const)('text %s resolver failure stays inside the send boundary', async (mode) => {
+    await expectResolverFailure({
+      mode,
+      trigger: () => state.inputEmit?.('send', 'hello'),
+      getSendMock: () => state.sendTextMessage,
+    })
+  })
+
+  it.each(['sync', 'async'] as const)('multi-body %s resolver failure stays inside the send boundary', async (mode) => {
+    state.multiBodyCapability = true
+    await expectResolverFailure({
+      mode,
+      config: { input: { features: { multiBody: true } } },
+      trigger: () => state.inputEmit?.('send', 'hello', undefined, [
+        { type: MESSAGE_TYPE.TEXT, content: 'hello' },
+        { type: MESSAGE_TYPE.TEXT, content: 'world' },
+      ]),
+      getSendMock: () => state.sendMultiBodyMessage,
+    })
+  })
+
+  it.each(['sync', 'async'] as const)('remote image %s resolver failure stays inside the send boundary', async (mode) => {
+    state.multiBodyCapability = true
+    await expectResolverFailure({
+      mode,
+      config: { input: { features: { multiBody: true } } },
+      trigger: () => state.inputEmit?.('send', '', undefined, [
+        { type: MESSAGE_TYPE.IMAGE, originalUrl: 'https://example.com/image.png' },
+      ]),
+      getSendMock: () => state.sendImageMessage,
+    })
+  })
+
+  it.each(['sync', 'async'] as const)('sticker %s resolver failure stays inside the send boundary', async (mode) => {
+    await expectResolverFailure({
+      mode,
+      trigger: () => state.emojiStickerSelect?.({ key: 'sticker-a', url: 'https://example.com/sticker.png' }, 'pack-a'),
+      getSendMock: () => state.sendImageMessage,
+    })
+  })
 })
 
 describe('voice send regression', () => {
@@ -366,6 +504,28 @@ describe('voice send regression', () => {
     expect(state.showToast).toHaveBeenCalledWith('resolved: upload failed', 'error')
   })
 
+  it.each(['sync', 'async'] as const)('reports %s resolver failures as send failures', async (mode) => {
+    const error = new Error(`${mode} voice extension failed`)
+    const resolveExt = vi.fn(mode === 'sync'
+      ? () => { throw error }
+      : () => Promise.reject(error))
+    const afterSend = vi.fn()
+    mountInput({ hooks: { resolveExt, afterSend } })
+    const originalQuote = quote('quote-a')
+    state.quotedMessage.value = originalQuote
+    await startVoice()
+    await endVoice()
+    await flushAsync()
+
+    expect(state.sendAudioMessage).not.toHaveBeenCalled()
+    expect(afterSend).not.toHaveBeenCalled()
+    expect(state.quotedMessage.value).toEqual(originalQuote)
+    expect(state.errorHandler).not.toHaveBeenCalled()
+    expect(state.showToast).toHaveBeenCalledOnce()
+    expect(state.showToast).toHaveBeenCalledWith(`resolved: ${error.message}`, 'error')
+    expect(state.showToast).not.toHaveBeenCalledWith('语音处理失败，请重试', 'error')
+  })
+
   it('keeps conversion failures separate from send failures', async () => {
     state.decodeAudioData = vi.fn(async () => {
       throw new Error('decode failed')
@@ -391,7 +551,8 @@ describe('mixed media send regression', () => {
   it('resolves and inspects each message with its actual type and ext', async () => {
     const resolveExt = vi.fn(({ messageType }) => ({ bizType: messageType }))
     const beforeSend = vi.fn((_message: Partial<UiMessage>) => true)
-    mountInput({ hooks: { resolveExt, beforeSend } })
+    const afterSend = vi.fn()
+    mountInput({ hooks: { resolveExt, beforeSend, afterSend } })
 
     state.inputEmit?.('send-file', [...types], files, undefined, 3)
     await vi.waitFor(() => expect(resolveExt).toHaveBeenCalledTimes(3))
@@ -406,11 +567,16 @@ describe('mixed media send regression', () => {
     expect(state.sendImageMessage).toHaveBeenCalledWith(files[0], undefined, { bizType: MESSAGE_TYPE.IMAGE })
     expect(state.sendVideoMessage).toHaveBeenCalledWith(files[1], 3, undefined, { bizType: MESSAGE_TYPE.VIDEO })
     expect(state.sendFileMessage).toHaveBeenCalledWith(files[2], undefined, { bizType: MESSAGE_TYPE.FILE })
+    expect(afterSend).toHaveBeenCalledTimes(3)
+    expect(afterSend.mock.calls.map(call => call[0])).toEqual([{ id: 'a.jpg' }, { id: 'b.mp4' }, { id: 'c.pdf' }])
+    expect(state.sendSuccess).toHaveBeenCalledTimes(3)
+    expect(state.sendSuccess).toHaveBeenCalledWith('conversation-a')
   })
 
   it('stops the remaining batch when one message is blocked', async () => {
     const beforeSend = vi.fn(message => message.type !== MESSAGE_TYPE.VIDEO)
-    mountInput({ hooks: { beforeSend } })
+    const afterSend = vi.fn()
+    mountInput({ hooks: { beforeSend, afterSend } })
 
     state.inputEmit?.('send-file', [...types], files, undefined, 3)
     await flushAsync()
@@ -418,5 +584,99 @@ describe('mixed media send regression', () => {
     expect(state.sendImageMessage).toHaveBeenCalledOnce()
     expect(state.sendVideoMessage).not.toHaveBeenCalled()
     expect(state.sendFileMessage).not.toHaveBeenCalled()
+    expect(afterSend).toHaveBeenCalledOnce()
+    expect(afterSend).toHaveBeenCalledWith({ id: 'a.jpg' })
+    expect(state.sendSuccess).toHaveBeenCalledOnce()
+  })
+
+  it('reports the first success when a later resolver fails', async () => {
+    const resolveExt = vi.fn(({ messageType }) => {
+      if (messageType === MESSAGE_TYPE.VIDEO)
+        throw new Error('video extension failed')
+      return { bizType: messageType }
+    })
+    const afterSend = vi.fn()
+    mountInput({ hooks: { resolveExt, afterSend } })
+
+    state.inputEmit?.('send-file', [...types], files, undefined, 3)
+    await flushAsync()
+
+    expect(state.sendImageMessage).toHaveBeenCalledOnce()
+    expect(state.sendVideoMessage).not.toHaveBeenCalled()
+    expect(state.sendFileMessage).not.toHaveBeenCalled()
+    expect(afterSend).toHaveBeenCalledOnce()
+    expect(afterSend).toHaveBeenCalledWith({ id: 'a.jpg' })
+    expect(state.sendSuccess).toHaveBeenCalledOnce()
+  })
+
+  it('reports the first success when a later upload fails', async () => {
+    state.sendVideoMessage = vi.fn(async () => {
+      throw new Error('video upload failed')
+    })
+    const afterSend = vi.fn()
+    mountInput({ hooks: { afterSend } })
+
+    state.inputEmit?.('send-file', [...types], files, undefined, 3)
+    await flushAsync()
+
+    expect(state.sendImageMessage).toHaveBeenCalledOnce()
+    expect(state.sendVideoMessage).toHaveBeenCalledOnce()
+    expect(state.sendFileMessage).not.toHaveBeenCalled()
+    expect(afterSend).toHaveBeenCalledOnce()
+    expect(afterSend).toHaveBeenCalledWith({ id: 'a.jpg' })
+    expect(state.sendSuccess).toHaveBeenCalledOnce()
+  })
+})
+
+describe('pasted image batch regression', () => {
+  const files = [
+    new File(['image-a'], 'a.jpg', { type: 'image/jpeg' }),
+    new File(['image-b'], 'b.jpg', { type: 'image/jpeg' }),
+    new File(['image-c'], 'c.jpg', { type: 'image/jpeg' }),
+  ]
+
+  it('stops at the first blocked image without inspecting the remaining images', async () => {
+    const resolveExt = vi.fn(() => ({ biz: true }))
+    const beforeSend = vi.fn(() => false)
+    const afterSend = vi.fn()
+    mountInput({ hooks: { resolveExt, beforeSend, afterSend } })
+
+    await confirmPastedFiles(files)
+
+    expect(resolveExt).toHaveBeenCalledOnce()
+    expect(beforeSend).toHaveBeenCalledOnce()
+    expect(state.sendImageMessage).not.toHaveBeenCalled()
+    expect(afterSend).not.toHaveBeenCalled()
+  })
+
+  it('stops after a middle image is blocked', async () => {
+    const resolveExt = vi.fn(() => ({ biz: true }))
+    const beforeSend = vi.fn()
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false)
+    mountInput({ hooks: { resolveExt, beforeSend } })
+
+    await confirmPastedFiles(files)
+
+    expect(resolveExt).toHaveBeenCalledTimes(2)
+    expect(beforeSend).toHaveBeenCalledTimes(2)
+    expect(state.sendImageMessage).toHaveBeenCalledOnce()
+    expect(state.sendImageMessage).toHaveBeenCalledWith(files[0], undefined, { biz: true })
+  })
+
+  it('stops after the first upload fails', async () => {
+    const resolveExt = vi.fn(() => ({ biz: true }))
+    const beforeSend = vi.fn(() => true)
+    state.sendImageMessage = vi.fn(async () => {
+      throw new Error('upload failed')
+    })
+    mountInput({ hooks: { resolveExt, beforeSend } })
+
+    await confirmPastedFiles(files)
+
+    expect(resolveExt).toHaveBeenCalledOnce()
+    expect(beforeSend).toHaveBeenCalledOnce()
+    expect(state.sendImageMessage).toHaveBeenCalledOnce()
+    expect(state.showToast).toHaveBeenCalledWith('resolved: upload failed', 'error')
   })
 })
