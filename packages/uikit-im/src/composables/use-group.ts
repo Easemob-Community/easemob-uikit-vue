@@ -2,6 +2,7 @@ import { computed, ref } from 'vue'
 import { CONVERSATION_TYPE, GROUP_CONVERSATION_STATUS, NOTICE_EVENT_TYPE, insertChatNotice, useLocale } from '@easemob-community/uikit-core'
 import type { CreateGroupParams, GroupMemberPage, UiGroup, UiGroupMember } from '@easemob-community/uikit-core'
 import { useUIKit } from './use-uikit'
+import { fetchGroupMembersQueued } from './group-member-request-queue'
 
 export function useGroup() {
   const { domains, stores } = useUIKit()
@@ -81,7 +82,7 @@ export function useGroup() {
     cursor?: string,
     pageSize = 20,
   ): Promise<GroupMemberPage> {
-    return domains.group.fetchGroupMembers(groupId, cursor, pageSize)
+    return fetchGroupMembersQueued(domains.group, groupStore, groupId, cursor, pageSize)
   }
 
   /** 拉取群公告 */

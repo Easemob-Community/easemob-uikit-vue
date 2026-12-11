@@ -15,6 +15,12 @@ export interface UiGroupJoinRequest {
   timestamp?: number
 }
 
+export interface GroupMemberPagination {
+  cursor?: string
+  hasMore: boolean
+  initialized: boolean
+}
+
 export const useGroupStore = defineStore('group', () => {
   const groupList = ref<UiGroup[]>([])
   const currentGroup = ref<UiGroup | null>(null)
@@ -27,6 +33,7 @@ export const useGroupStore = defineStore('group', () => {
 
   /** 群成员缓存：groupId -> members */
   const groupMembersMap = ref<Record<string, UiGroupMember[]>>({})
+  const groupMemberPaginationMap = ref<Record<string, GroupMemberPagination>>({})
   const preCountedMembersMap = ref<Record<string, Set<string>>>({})
   /** 群公告缓存：groupId -> announcement；未获取时为 undefined，空字符串表示已获取但公告为空 */
   const groupAnnouncementMap = ref<Record<string, string | undefined>>({})
@@ -400,6 +407,35 @@ export const useGroupStore = defineStore('group', () => {
     return groupMembersMap.value[groupId] || []
   }
 
+  function setGroupMemberPagination(
+    groupId: string,
+    pagination: Omit<GroupMemberPagination, 'initialized'>,
+  ) {
+    groupMemberPaginationMap.value = {
+      ...groupMemberPaginationMap.value,
+      [groupId]: { ...pagination, initialized: true },
+    }
+  }
+
+  function getGroupMemberPagination(groupId: string): GroupMemberPagination {
+    return groupMemberPaginationMap.value[groupId] || {
+      cursor: undefined,
+      hasMore: false,
+      initialized: false,
+    }
+  }
+
+  function clearGroupMemberPagination(groupId?: string) {
+    if (groupId) {
+      const next = { ...groupMemberPaginationMap.value }
+      delete next[groupId]
+      groupMemberPaginationMap.value = next
+    }
+    else {
+      groupMemberPaginationMap.value = {}
+    }
+  }
+
   /** 群成员排序角色权重：群主 > 管理员 > 普通成员 */
   const GROUP_MEMBER_ROLE_WEIGHT: Record<string, number> = {
     [GROUP_MEMBER_ROLE.OWNER]: 0,
@@ -435,6 +471,7 @@ export const useGroupStore = defineStore('group', () => {
     else {
       groupMembersMap.value = {}
     }
+    clearGroupMemberPagination(groupId)
   }
 
   function setGroupAnnouncement(groupId: string, announcement: string) {
@@ -489,6 +526,7 @@ export const useGroupStore = defineStore('group', () => {
     hasMore.value = false
     cursor.value = undefined
     groupMembersMap.value = {}
+    groupMemberPaginationMap.value = {}
     preCountedMembersMap.value = {}
     groupAnnouncementMap.value = {}
     groupAdminSyncedIds.value = new Set()
@@ -541,6 +579,9 @@ export const useGroupStore = defineStore('group', () => {
     updateGroupMemberRole,
     getGroupMembers,
     getSortedGroupMembers,
+    setGroupMemberPagination,
+    getGroupMemberPagination,
+    clearGroupMemberPagination,
     clearGroupMembers,
     setGroupAnnouncement,
     getGroupAnnouncement,

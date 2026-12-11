@@ -24,6 +24,7 @@ import { clearAllDrafts } from './use-conversation'
 import { clearMessageHistoryRequests } from './message-history-requests'
 import { clearAllHistoryCursors } from './message-history-cursor'
 import { installCurrentConversationReconciler } from './current-conversation-reconciler'
+import { clearGroupMemberRequestQueues } from './group-member-request-queue'
 import { resetMultiSelectState } from './use-message-actions'
 import { useInvitePersistenceInternal } from './use-invite-persistence'
 import { useGroupLifecyclePersistenceInternal } from './use-group-lifecycle-persistence'
@@ -239,6 +240,7 @@ export function useUIKitProvider(
     // core 侧：SDK 登出 + 事件 dispose + client/presence/userInfo store 清理
     await coreCtx.logout()
     // 场景侧：会话/消息/联系人/群组 store 清理
+    clearGroupMemberRequestQueues()
     stores.conversation.clearConversations()
     stores.message.clearMessages()
     stores.contact.clearContacts()

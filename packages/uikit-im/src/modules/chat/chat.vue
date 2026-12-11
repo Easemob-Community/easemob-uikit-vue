@@ -22,6 +22,7 @@ import GroupCardModal from '../../components/group-card/group-card-modal.vue'
 import MessageList from './message-list/message-list.vue'
 import MessageInput from './message-input/index.vue'
 import { mergeMentionContacts } from './message-input/mention-contacts'
+import { useMentionMembers } from './mention/use-mention-members'
 import { preloadGroupConversationData } from './group-conversation-preload'
 import { shouldSaveDraftForRestrictionTransition } from './draft-restriction'
 import PinnedBar from './message-list/pinned-bar.vue'
@@ -662,6 +663,24 @@ const isMutedAll = computed(() => {
   return role !== GROUP_MEMBER_ROLE.OWNER && role !== GROUP_MEMBER_ROLE.ADMIN
 })
 
+const mentionVirtualEnabled = computed(() =>
+  isGroupChat.value && props.config?.input?.mention?.virtual === true,
+)
+const {
+  hasMore: mentionHasMore,
+  loadingMore: mentionLoadingMore,
+  ensureInitial: ensureMentionInitial,
+  loadMore: loadMoreMentionMembers,
+} = useMentionMembers(() => currentConversation.value?.id || '')
+
+function onMentionLoadMore() {
+  if (!mentionVirtualEnabled.value)
+    return
+  void loadMoreMentionMembers().catch((error) => {
+    logger.warn('[Chat] load mention members failed:', formatSdkError(error))
+  })
+}
+
 /** @提及列表：外部联系人优先，群成员走用户属性展示链（备注 > 用户资料昵称 > 群成员昵称 > ID） */
 const mentionContacts = computed<MentionContact[]>(() => {
   const externalContacts = props.config?.input?.mention?.contacts ?? []
@@ -686,8 +705,8 @@ const mentionContacts = computed<MentionContact[]>(() => {
 
 /** 切换到群聊会话时，预拉群详情、成员列表与公告；终态只保留历史消息加载 */
 watch(
-  () => currentConversation.value,
-  async (cvs) => {
+  () => [currentConversation.value, mentionVirtualEnabled.value] as const,
+  async ([cvs]) => {
     if (cvs?.type !== CONVERSATION_TYPE.GROUPCHAT || !cvs.id)
       return
     const groupId = cvs.id
@@ -695,10 +714,20 @@ watch(
       isTerminal: () => Boolean(stores.conversation.getGroupConversationLifecycle(groupId)),
       isCurrent: () => currentConversation.value?.id === groupId,
       getGroup: () => stores.group.getGroupById(groupId),
-      getMembers: () => stores.group.getGroupMembers(groupId),
+      getMembers: () => {
+        const members = stores.group.getGroupMembers(groupId)
+        if (mentionVirtualEnabled.value && !stores.group.getGroupMemberPagination(groupId).initialized)
+          return []
+        return members
+      },
       getAnnouncement: () => stores.group.getGroupAnnouncement(groupId),
       fetchGroupInfo: async () => { await fetchGroupInfo(groupId) },
-      fetchGroupMembers: async () => { await fetchGroupMembers(groupId) },
+      fetchGroupMembers: async () => {
+        if (mentionVirtualEnabled.value)
+          await ensureMentionInitial(groupId)
+        else
+          await fetchGroupMembers(groupId)
+      },
       fetchGroupAnnouncement: async () => { await fetchGroupAnnouncement(groupId) },
       onError: (stage, err) => {
         logger.warn(`[Chat] preload group ${stage} failed:`, formatSdkError(err))
@@ -1437,7 +1466,10 @@ async function doRemoveAdmin(member: UiGroupMember) {
             :muted="isMutedAll"
             :keyboard-height="h5.keyboardHeight.value"
             :mention-contacts="mentionContacts"
+            :mention-has-more="mentionHasMore"
+            :mention-loading-more="mentionLoadingMore"
             :restriction="conversationInputRestriction"
+            @mention-load-more="onMentionLoadMore"
             @send-success="handleSendSuccess"
             @focus="messageListRef?.scrollToBottom()"
             @translation-click="emit('translation-click')"

@@ -42,6 +42,8 @@ import type { ChatConfig } from '@easemob-community/uikit-im'
 const chatConfig: ChatConfig = {
   input: {
     mention: {
+      // 大群可选：虚拟滚动 + 游标分页 + 可视成员资料补拉；默认 false 保持原列表
+      virtual: true,
       all: {
         enabled: true, // 默认 true；false 时隐藏全员项
         label: '所有人', // 可自定义展示与插入文案，默认跟随 locale
@@ -55,6 +57,7 @@ const chatConfig: ChatConfig = {
 ```
 
 - **外部联系人**：`contacts` 与真实群成员合并，同 ID 时外部项优先，可用于补充机器人或业务联系人。
+- **大群虚拟列表**：`virtual: true` 时启用可选虚拟滚动路径，成员按游标每页 50 人加载，昵称和头像仅在成员行进入可视区域后通过 `useUserInfo` 补拉；未配置或设为 `false` 时保持原有列表行为。滚动到末尾自动加载下一页，搜索期间不自动翻页，当前搜索范围仍为已加载成员，不代表全群搜索结果。
 - **全员优先**：文本中同时存在全员与普通 mention 时，`em_at_list` 使用 `'All'`，不生成混合数组。
 - **点击行为**：蓝色高亮用于标识 @提及；点击只触发 `textMessage.onMentionClick` 或 `at-me-click`，不内置“定位该用户最近发言”的跳转。查看资料、进入单聊等行为由业务回调决定；引用卡、置顶、搜索和 @我指示器的消息定位互不影响。
 - **回调参数**：新消息按 `em_at_mentions` 的完整展示名做最长匹配并返回真实用户 ID，支持含空格昵称和尾随标点，未匹配的 @ 保持普通文本；旧消息只有一个 `em_at_list` ID 时安全回落到该 ID。旧多人消息缺少映射，或同一展示名对应多个 ID 时，无法可靠还原身份，保留展示名作为兼容值，不会猜测用户 ID。

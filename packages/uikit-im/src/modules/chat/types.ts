@@ -463,6 +463,10 @@ export interface ChatConfig {
         /** 全员项展示与插入文案，默认跟随 locale / Display and insertion label, defaults to the active locale */
         label?: string
       }
+      /**
+       * 是否启用大群虚拟成员列表，默认 false；开启后按游标分页并按可视行补拉资料 / Whether to enable virtualized members for large groups. Defaults to false; pages members by cursor and fetches profiles for visible rows only.
+       */
+      virtual?: boolean
     }
     /** 是否启用输入状态提示（对方正在输入...），默认 true */
     enableTyping?: boolean

@@ -41,6 +41,10 @@ export interface MessageInputProps {
   keyboardHeight?: number
   /** @提及联系人列表，传入后优先于 config.input.mention.contacts */
   mentionContacts?: MentionContact[]
+  /** @提及成员是否还有下一页 */
+  mentionHasMore?: boolean
+  /** @提及成员是否正在加载下一页 */
+  mentionLoadingMore?: boolean
   /** 当前群是否全员禁言 */
   muted?: boolean
   /** 当前会话的发送限制；设置后替换默认输入主体 / Conversation send restriction replacing the default input body */
@@ -49,6 +53,8 @@ export interface MessageInputProps {
 
 export interface MessageInputEmits {
   (e: 'send-success', conversationId?: string): void
+  /** @提及虚拟列表滚动加载下一页 */
+  (e: 'mention-load-more'): void
   /** 输入框聚焦时触发（H5 键盘弹起后需滚动消息列表） */
   (e: 'focus'): void
   /** 点击工具栏翻译按钮（业务链路交由宿主接入） */
@@ -1348,8 +1354,12 @@ defineExpose({
       :contacts="mentionContacts"
       :keyword="mentionKeyword"
       :anchor="mentionAnchorRef"
+      :virtual="inputConfig?.mention?.virtual === true"
+      :has-more="props.mentionHasMore"
+      :loading-more="props.mentionLoadingMore"
       @update:show="showMentionPicker = $event"
       @select="onMentionSelect"
+      @load-more="emit('mention-load-more')"
     />
 
     <!-- 粘贴图片预览确认弹窗（simple 模式；ESC/取消/遮罩关闭均走 cancel 回收 Blob URL） -->

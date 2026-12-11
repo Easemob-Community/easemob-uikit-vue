@@ -47,4 +47,32 @@ describe('group store 成员角色', () => {
       ['member', GROUP_MEMBER_ROLE.MEMBER],
     ])
   })
+
+  it('按群保存并清理成员分页元数据', () => {
+    const store = useGroupStore()
+
+    expect(store.getGroupMemberPagination('g1')).toEqual({
+      cursor: undefined,
+      hasMore: false,
+      initialized: false,
+    })
+
+    store.setGroupMemberPagination('g1', { cursor: 'next-1', hasMore: true })
+    store.setGroupMemberPagination('g2', { cursor: undefined, hasMore: false })
+
+    expect(store.getGroupMemberPagination('g1')).toEqual({
+      cursor: 'next-1',
+      hasMore: true,
+      initialized: true,
+    })
+
+    store.clearGroupMembers('g1')
+    expect(store.getGroupMemberPagination('g1').initialized).toBe(false)
+    expect(store.getGroupMemberPagination('g2').initialized).toBe(true)
+
+    store.setGroupMemberPagination('g1', { cursor: 'next-2', hasMore: true })
+    store.clearGroups()
+    expect(store.getGroupMemberPagination('g1').initialized).toBe(false)
+    expect(store.getGroupMemberPagination('g2').initialized).toBe(false)
+  })
 })

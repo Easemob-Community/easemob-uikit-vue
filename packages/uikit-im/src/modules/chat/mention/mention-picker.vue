@@ -9,6 +9,7 @@ import { EmIcon as Icon } from '@easemob-community/uikit-core'
 import { EmIconButton as IconButton } from '@easemob-community/uikit-core'
 import { EmEmpty as Empty } from '@easemob-community/uikit-core'
 import { EmCell as Cell } from '@easemob-community/uikit-core'
+import MentionVirtualList from './mention-virtual-list.vue'
 import type { MentionContact } from '../types'
 
 export interface MentionPickerProps {
@@ -22,16 +23,26 @@ export interface MentionPickerProps {
   title?: string
   /** 锚点元素（PC 模式下定位用） */
   anchor?: HTMLElement
+  /** 是否启用虚拟成员列表，默认 false 保持原渲染路径 */
+  virtual?: boolean
+  /** 是否还有下一页群成员 */
+  hasMore?: boolean
+  /** 是否正在加载下一页 */
+  loadingMore?: boolean
 }
 
 export interface MentionPickerEmits {
   (e: 'update:show', value: boolean): void
   (e: 'select', contact: MentionContact): void
+  (e: 'load-more'): void
 }
 
 const props = withDefaults(defineProps<MentionPickerProps>(), {
   keyword: '',
   title: '',
+  virtual: false,
+  hasMore: false,
+  loadingMore: false,
 })
 
 const emit = defineEmits<MentionPickerEmits>()
@@ -74,6 +85,7 @@ function onClose() {
 
 /** 列表容器 ref（用于滚动高亮项到可视区） */
 const listRef = ref<HTMLElement>()
+const virtualListRef = ref<InstanceType<typeof MentionVirtualList>>()
 
 /** 弹层显示/关键词变化时重置高亮位置 */
 watch(() => props.show, (show) => {
@@ -113,10 +125,19 @@ useKeyBindings({
 
 /** 将当前高亮项滚动进可视区 */
 function scrollActiveIntoView() {
+  if (props.virtual) {
+    virtualListRef.value?.scrollToIndex(activeIndex.value)
+    return
+  }
   nextTick(() => {
     const el = listRef.value?.querySelector<HTMLElement>('.mention-picker__cell.is-active')
     el?.scrollIntoView({ block: 'nearest' })
   })
+}
+
+function onVirtualLoadMore() {
+  if (!searchText.value.trim())
+    emit('load-more')
 }
 </script>
 
@@ -144,7 +165,24 @@ function scrollActiveIntoView() {
           />
         </div>
         <!-- 联系人列表 -->
-        <div ref="listRef" class="mention-picker__list">
+        <MentionVirtualList
+          v-if="props.virtual && filteredContacts.length > 0"
+          ref="virtualListRef"
+          class="mention-picker__list mention-picker__list--virtual"
+          :contacts="filteredContacts"
+          :active-index="activeIndex"
+          :has-more="props.hasMore"
+          :loading-more="props.loadingMore"
+          @select="onSelect"
+          @load-more="onVirtualLoadMore"
+        />
+        <Empty
+          v-else-if="filteredContacts.length === 0"
+          icon="at"
+          :description="t('mention.noResult', '未找到联系人')"
+          size="small"
+        />
+        <div v-else ref="listRef" class="mention-picker__list">
           <Cell
             v-for="(contact, index) in filteredContacts"
             :key="contact.userId"
@@ -161,12 +199,6 @@ function scrollActiveIntoView() {
               <Avatar :src="contact.avatar" :name="contact.name" :size="36" />
             </template>
           </Cell>
-          <Empty
-            v-if="filteredContacts.length === 0"
-            icon="at"
-            :description="t('mention.noResult', '未找到联系人')"
-            size="small"
-          />
         </div>
       </div>
     </Popup>
@@ -206,7 +238,25 @@ function scrollActiveIntoView() {
           />
         </div>
         <!-- 联系人列表 -->
-        <div ref="listRef" class="mention-picker__list mention-picker__list--scrollable">
+        <MentionVirtualList
+          v-if="props.virtual && filteredContacts.length > 0"
+          ref="virtualListRef"
+          class="mention-picker__list mention-picker__list--scrollable mention-picker__list--virtual"
+          :contacts="filteredContacts"
+          :active-index="activeIndex"
+          :has-more="props.hasMore"
+          :loading-more="props.loadingMore"
+          mobile
+          @select="onSelect"
+          @load-more="onVirtualLoadMore"
+        />
+        <Empty
+          v-else-if="filteredContacts.length === 0"
+          icon="at"
+          :description="t('mention.noResult', '未找到联系人')"
+          size="small"
+        />
+        <div v-else ref="listRef" class="mention-picker__list mention-picker__list--scrollable">
           <Cell
             v-for="(contact, index) in filteredContacts"
             :key="contact.userId"
@@ -223,12 +273,6 @@ function scrollActiveIntoView() {
               <Avatar :src="contact.avatar" :name="contact.name" :size="40" />
             </template>
           </Cell>
-          <Empty
-            v-if="filteredContacts.length === 0"
-            icon="at"
-            :description="t('mention.noResult', '未找到联系人')"
-            size="small"
-          />
         </div>
       </div>
     </Popup>
@@ -275,6 +319,11 @@ function scrollActiveIntoView() {
 
 .mention-picker__list--scrollable {
   max-height: 50vh;
+}
+
+.mention-picker__list--virtual {
+  display: flex;
+  overflow: hidden;
 }
 
 .mention-picker__cell {

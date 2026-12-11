@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   quotedMessage: undefined as any,
   editingMessage: undefined as any,
   inputEmit: undefined as undefined | ((event: any, ...args: any[]) => void),
+  mentionPickerProps: undefined as any,
+  mentionLoadMore: undefined as undefined | (() => void),
   modalConfirm: undefined as undefined | (() => void),
   emojiStickerSelect: undefined as undefined | ((sticker: { key: string, url: string }, packId: string) => void),
   errorHandler: vi.fn(),
@@ -155,6 +157,21 @@ vi.mock('../quote/quote-bar.vue', async () => {
   return { default: defineComponent({ setup: () => () => null }) }
 })
 
+vi.mock('../mention/mention-picker.vue', async () => {
+  const { defineComponent } = await import('vue')
+  return {
+    default: defineComponent({
+      props: ['virtual', 'hasMore', 'loadingMore'],
+      emits: ['load-more'],
+      setup(props, { emit }) {
+        state.mentionPickerProps = props
+        state.mentionLoadMore = () => emit('load-more')
+        return () => null
+      },
+    }),
+  }
+})
+
 let app: App | undefined
 let host: HTMLDivElement | undefined
 
@@ -184,11 +201,11 @@ async function flushAsync() {
   }
 }
 
-function mountInput(config: ChatConfig = {}) {
+function mountInput(config: ChatConfig = {}, extraProps: Record<string, unknown> = {}) {
   host = document.createElement('div')
   document.body.appendChild(host)
   app = createApp({
-    render: () => h(MessageInput, { config, onSendSuccess: state.sendSuccess }),
+    render: () => h(MessageInput, { config, ...extraProps, onSendSuccess: state.sendSuccess }),
   })
   app.use(createPinia())
   app.config.errorHandler = state.errorHandler
@@ -221,6 +238,8 @@ beforeEach(() => {
   state.quotedMessage = ref<UiMessage | null>(null)
   state.editingMessage = ref(null)
   state.inputEmit = undefined
+  state.mentionPickerProps = undefined
+  state.mentionLoadMore = undefined
   state.modalConfirm = undefined
   state.emojiStickerSelect = undefined
   state.errorHandler = vi.fn()
@@ -678,5 +697,30 @@ describe('pasted image batch regression', () => {
     expect(beforeSend).toHaveBeenCalledOnce()
     expect(state.sendImageMessage).toHaveBeenCalledOnce()
     expect(state.showToast).toHaveBeenCalledWith('resolved: upload failed', 'error')
+  })
+})
+
+
+describe('mention virtual list integration', () => {
+  it('forwards virtual config, pagination props and load-more event', () => {
+    state.currentConversation = ref({ id: 'group-a', type: CONVERSATION_TYPE.GROUPCHAT })
+    const onMentionLoadMore = vi.fn()
+
+    mountInput(
+      { input: { mention: { virtual: true } } },
+      {
+        isGroup: true,
+        mentionHasMore: true,
+        mentionLoadingMore: true,
+        onMentionLoadMore,
+      },
+    )
+
+    expect(state.mentionPickerProps.virtual).toBe(true)
+    expect(state.mentionPickerProps.hasMore).toBe(true)
+    expect(state.mentionPickerProps.loadingMore).toBe(true)
+
+    state.mentionLoadMore?.()
+    expect(onMentionLoadMore).toHaveBeenCalledOnce()
   })
 })
