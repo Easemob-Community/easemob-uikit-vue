@@ -414,6 +414,7 @@ function onMentionClick(userId: string, event: MouseEvent) {
 
 .text-message__content {
   display: inline;
+  white-space: pre-wrap;
 }
 
 /* 流式消息：打字机光标（仅内核纯文本流传输中显示） */

@@ -4,6 +4,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TextMessageType } from '../../../store/message'
 import TextMessage from './text-message.vue'
+import textMessageStyles from './text-message.vue?vue&type=style&index=0&scoped=true&lang.css?inline'
 
 let app: ReturnType<typeof createApp> | undefined
 let host: HTMLDivElement | undefined
@@ -181,5 +182,25 @@ describe('text message mentions', () => {
     const link = host!.querySelector<HTMLAnchorElement>('a.text-message__link')
     expect(link?.textContent).toBe('https://example.com')
     expect(link?.href).toBe('https://example.com/')
+  })
+})
+
+describe('text message line breaks', () => {
+  it('普通文本保留消息中的换行展示', async () => {
+    const style = document.createElement('style')
+    expect(textMessageStyles.length).toBeGreaterThan(0)
+    style.textContent = textMessageStyles
+    document.head.appendChild(style)
+    try {
+      mountText(makeMessage('青浦区\n浦东新区\n闵行区', []))
+      await nextTick()
+
+      const content = host!.querySelector<HTMLElement>('.text-message__content')
+      expect(content?.textContent).toBe('青浦区\n浦东新区\n闵行区')
+      expect(window.getComputedStyle(content!).whiteSpace).toBe('pre-wrap')
+    }
+    finally {
+      style.remove()
+    }
   })
 })

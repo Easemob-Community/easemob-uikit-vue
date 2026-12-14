@@ -3,6 +3,8 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import process from 'node:process'
 import { defineConfig } from 'vite'
+import type { UserConfig } from 'vite'
+import type { UserConfig as VitestUserConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 import dts from 'vite-plugin-dts'
 
@@ -33,6 +35,9 @@ export function createThemeTypesPlugin({
 export default defineConfig({
   define: {
     __EASEMOB_UIKIT_VERSION__: JSON.stringify(uikitVersion),
+  },
+  test: {
+    css: true,
   },
   plugins: [
     // componentIdGenerator: 'filepath' —— scoped data-v hash 仅由文件路径决定，与源码内容无关。
@@ -111,4 +116,4 @@ export default defineConfig({
       '@': resolve(__dirname, 'src'),
     },
   },
-})
+} as UserConfig & VitestUserConfig)
