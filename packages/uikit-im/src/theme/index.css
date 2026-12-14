@@ -7,3 +7,8 @@
    histoire 预览直接编译 core src SFC，样式由 core src 注入，alias 指向 core src 即可。
    uikit-im 自有补充变量追加在本文件下方。 */
 @import '@easemob-community/uikit-core/theme';
+
+:root {
+  /* H5 消息输入框随内容增高时保持圆角稳定。 */
+  --uikit-h5-input-radius-max: 18px;
+}

@@ -533,6 +533,11 @@
 
 ## P2 · 局部 / 低风险
 
+### [x] D170. H5 消息输入框多行时胶囊圆角挤压首尾文字
+
+- **修复（2026-12-14，工作区）**：H5 文本框圆角由主题输入圆角与 `--uikit-h5-input-radius-max` 取小值，默认上限 18px。默认字号 16px、行高 24px，工具按钮热区 44px，中心对齐末行。
+- **验证**：Chrome 380px 宽容器下单行、两行、五行高度分别为 40、64、136px，第六行内部滚动。自定义 6px 圆角仍生效。
+
 ### [x] D8. 两套长按实现并存（自写 vs vueuse）
 
 - **现象**：`composables/use-long-press.ts` 是自写 `setTimeout` 实现，`modules/conversation/conversation-item.vue` 又直接用 vueuse 的 `onLongPress`，功能重复。

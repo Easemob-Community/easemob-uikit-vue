@@ -192,7 +192,7 @@ function autoGrow() {
     return
   el.style.height = 'auto'
   const style = getComputedStyle(el)
-  const lineHeight = Number.parseFloat(style.lineHeight) || 22
+  const lineHeight = Number.parseFloat(style.lineHeight) || 24
   const verticalPadding
     = (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0)
   const maxHeight = lineHeight * 5 + verticalPadding
@@ -808,7 +808,8 @@ defineExpose({
 .h5-input__toolbar {
   display: flex;
   align-items: flex-end;
-  gap: var(--uikit-container-gap, 8px);
+  /* 两侧各留 4px 给相邻按钮扩展热区。 */
+  gap: max(8px, var(--uikit-container-gap, 8px));
   padding: var(--uikit-input-padding-y, 8px) var(--uikit-input-padding-x, 12px);
 }
 
@@ -816,8 +817,12 @@ defineExpose({
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  /* 保持原有 36px 横向占位，热区中心对齐末行文字。 */
+  width: 44px;
+  height: 44px;
+  margin-inline: -4px;
+  margin-block: calc(var(--uikit-input-padding-y, 8px) + 0.75em - 22px);
+  font-size: max(16px, var(--uikit-font-size-16, 16px));
   flex-shrink: 0;
   padding: 0;
   border: none;
@@ -835,13 +840,13 @@ defineExpose({
 .h5-input__textarea {
   flex: 1;
   min-width: 0;
-  padding: var(--uikit-input-padding-y, 8px) var(--uikit-input-padding-x, 12px);
+  padding: var(--uikit-input-padding-y, 8px) calc(var(--uikit-input-padding-x, 12px) + 2px);
   border: none;
-  border-radius: var(--uikit-input-radius, 999px);
+  border-radius: min(var(--uikit-input-radius, 999px), var(--uikit-h5-input-radius-max, 18px));
   outline: none;
   /* font-size ≥ 16px，防止 iOS focus 自动缩放 */
-  font-size: var(--uikit-font-size-15);
-  line-height: 1.4;
+  font-size: max(16px, var(--uikit-font-size-16, 16px));
+  line-height: 1.5;
   font-family: inherit;
   color: var(--uikit-text-primary);
   background-color: var(--uikit-bg-secondary);
