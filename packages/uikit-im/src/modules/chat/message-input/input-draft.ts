@@ -29,6 +29,10 @@ export interface MessageInputDraft {
   snapshot?: MessageInputDraftSnapshot
 }
 
+export interface ClearInputDraftOptions {
+  preservePreviewUrls?: boolean
+}
+
 export function resolveMultiBodyDraftPreview(
   bodies: readonly MultiBodySegmentInput[],
   t: (key: string) => string,

@@ -9,6 +9,7 @@ import MessageInput from './index.vue'
 import type { ChatConfig } from '../types'
 
 const state = vi.hoisted(() => ({
+  mobile: false,
   currentConversation: undefined as any,
   quotedMessage: undefined as any,
   editingMessage: undefined as any,
@@ -20,6 +21,8 @@ const state = vi.hoisted(() => ({
   errorHandler: vi.fn(),
   sendSuccess: vi.fn(),
   clearDraft: vi.fn(),
+  restoreDraft: vi.fn(),
+  draftSnapshot: null as any,
   multiBodyCapability: false,
   sendTextMessage: vi.fn(),
   sendImageMessage: vi.fn(),
@@ -108,7 +111,7 @@ vi.mock('@easemob-community/uikit-core', async (importOriginal) => {
       },
     }),
     createLogger: () => state.logger,
-    useViewport: () => ({ isMobile: ref(false) }),
+    useViewport: () => ({ isMobile: ref(state.mobile) }),
     useToast: () => ({ show: state.showToast }),
     useLocale: () => ({ t: (key: string, fallback?: string) => fallback ?? key }),
     resolveSdkErrorMessage: (error: unknown, fallback: string, t: unknown) => state.resolveSdkErrorMessage(error, fallback, t),
@@ -142,8 +145,31 @@ vi.mock('./simple-input.vue', async () => {
         state.inputEmit = emit
         expose({
           getDraftVersion: () => 0,
+          getDraftSnapshot: () => state.draftSnapshot,
           getDraftPreviewUrls: () => [],
           clearDraft: state.clearDraft,
+          restoreDraftSnapshot: state.restoreDraft,
+          hasPreviewUrl: () => false,
+        })
+        return () => h('div')
+      },
+    }),
+  }
+})
+
+vi.mock('./rich-input.vue', async () => {
+  const { defineComponent, h } = await import('vue')
+  return {
+    default: defineComponent({
+      emits: ['send', 'send-file', 'emoji-click', 'mention-trigger', 'mention-close', 'expand-change', 'focus', 'typing'],
+      setup(_, { emit, expose }) {
+        state.inputEmit = emit
+        expose({
+          getDraftVersion: () => 0,
+          getDraftSnapshot: () => state.draftSnapshot,
+          getDraftPreviewUrls: () => [],
+          clearDraft: state.clearDraft,
+          restoreDraftSnapshot: state.restoreDraft,
           hasPreviewUrl: () => false,
         })
         return () => h('div')
@@ -194,6 +220,21 @@ function quote(id: string): UiMessage {
   } as unknown as UiMessage
 }
 
+function inputSnapshot(mode: 'simple' | 'rich', text = 'hello') {
+  if (mode === 'simple') {
+    return { mode, text, attachments: [], mentionList: [] }
+  }
+  return {
+    mode,
+    document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] },
+    inlineImageFiles: new Map(),
+    inlineImageBlobUrls: new Set(),
+    attachments: [],
+    copiedAttachmentInputs: new Map(),
+    mentionList: [],
+  }
+}
+
 async function flushAsync() {
   for (let index = 0; index < 10; index++) {
     await Promise.resolve()
@@ -214,7 +255,7 @@ function mountInput(config: ChatConfig = {}, extraProps: Record<string, unknown>
       viewport: { width: ref(1024), height: ref(768) },
       visibleHeight: ref(768),
       viewportOffsetTop: ref(0),
-      isMobile: ref(false),
+      isMobile: ref(state.mobile),
       keyboardHeight: ref(0),
       isKeyboardOpen: ref(false),
       safeAreaInsets: ref({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -234,6 +275,7 @@ async function endVoice() {
 }
 
 beforeEach(() => {
+  state.mobile = false
   state.currentConversation = ref({ id: 'conversation-a', type: CONVERSATION_TYPE.SINGLECHAT })
   state.quotedMessage = ref<UiMessage | null>(null)
   state.editingMessage = ref(null)
@@ -244,7 +286,13 @@ beforeEach(() => {
   state.emojiStickerSelect = undefined
   state.errorHandler = vi.fn()
   state.sendSuccess = vi.fn()
-  state.clearDraft = vi.fn()
+  state.draftSnapshot = null
+  state.clearDraft = vi.fn(() => {
+    state.draftSnapshot = null
+  })
+  state.restoreDraft = vi.fn((snapshot) => {
+    state.draftSnapshot = snapshot
+  })
   state.multiBodyCapability = false
   state.recorders = []
   state.streams = []
@@ -334,6 +382,7 @@ async function expectResolverFailure(options: {
   mode: 'sync' | 'async'
   trigger: () => void
   getSendMock: () => ReturnType<typeof vi.fn>
+  usesInputDraft?: boolean
 }) {
   const error = new Error(`${options.mode} extension failed`)
   const resolveExt = vi.fn(options.mode === 'sync'
@@ -354,7 +403,14 @@ async function expectResolverFailure(options: {
   expect(options.getSendMock()).not.toHaveBeenCalled()
   expect(beforeSend).not.toHaveBeenCalled()
   expect(afterSend).not.toHaveBeenCalled()
-  expect(state.clearDraft).not.toHaveBeenCalled()
+  if (options.usesInputDraft === false) {
+    expect(state.clearDraft).not.toHaveBeenCalled()
+    expect(state.restoreDraft).not.toHaveBeenCalled()
+  }
+  else {
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    expect(state.restoreDraft).toHaveBeenCalledWith(null)
+  }
   expect(state.quotedMessage.value).toEqual(originalQuote)
   expect(state.errorHandler).not.toHaveBeenCalled()
   expect(state.resolveSdkErrorMessage).toHaveBeenCalledWith(error, 'message.send.failed', expect.any(Function))
@@ -404,12 +460,181 @@ describe('resolveExt send error boundary', () => {
     })
   })
 
+  it('表情上传完成时仍通知原会话', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }))
+    let finish!: (message: { id: string }) => void
+    state.sendImageMessage = vi.fn(() => new Promise<{ id: string }>((resolve) => { finish = resolve }))
+    mountInput()
+    state.emojiStickerSelect?.({ key: 'sticker-a', url: 'https://example.com/a.png' }, 'pack-a')
+    await vi.waitFor(() => expect(state.sendImageMessage).toHaveBeenCalledOnce())
+    state.currentConversation.value = { id: 'conversation-b', type: CONVERSATION_TYPE.SINGLECHAT }
+    finish({ id: 'sticker-message' })
+    await flushAsync()
+    expect(state.sendSuccess).toHaveBeenCalledWith('conversation-a')
+  })
+
   it.each(['sync', 'async'] as const)('sticker %s resolver failure stays inside the send boundary', async (mode) => {
     await expectResolverFailure({
       mode,
       trigger: () => state.emojiStickerSelect?.({ key: 'sticker-a', url: 'https://example.com/sticker.png' }, 'pack-a'),
       getSendMock: () => state.sendImageMessage,
+      usesInputDraft: false,
     })
+  })
+})
+
+describe('H5 文本发送', () => {
+  it.each(['', 'new draft'])('异步拦截后仅回填空输入，后续输入为 %s', async (nextText) => {
+    state.mobile = true
+    let finish!: (allow: boolean) => void
+    const pending = new Promise<boolean>((resolve) => { finish = resolve })
+    mountInput({ hooks: { beforeSend: () => pending } })
+    const textarea = host!.querySelector('textarea')!
+    textarea.value = '  hello  '
+    textarea.dispatchEvent(new Event('input'))
+    await nextTick()
+    host!.querySelector<HTMLButtonElement>('.h5-input__icon-btn--send')!.click()
+    await nextTick()
+    expect(textarea.value).toBe('')
+    textarea.value = nextText
+    textarea.dispatchEvent(new Event('input'))
+    finish(false)
+    await flushAsync()
+    expect(textarea.value).toBe(nextText || '  hello  ')
+    expect(state.sendTextMessage).not.toHaveBeenCalled()
+    expect(state.errorHandler).not.toHaveBeenCalled()
+  })
+})
+
+describe('optimistic input draft send', () => {
+  it.each(['simple', 'rich'] as const)('clears the %s draft before a pending text send settles', async (mode) => {
+    let finishSend: ((message: { id: string }) => void) | undefined
+    state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((resolve) => {
+      finishSend = resolve
+    }))
+    state.draftSnapshot = inputSnapshot(mode)
+    mountInput({ input: { mode } })
+
+    state.inputEmit?.('send', 'hello')
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    expect(state.clearDraft).toHaveBeenCalledWith({ preservePreviewUrls: true })
+    expect(state.draftSnapshot).toBeNull()
+    await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
+
+    finishSend?.({ id: 'text-message' })
+    await flushAsync()
+    expect(state.restoreDraft).not.toHaveBeenCalled()
+    expect(state.sendSuccess).toHaveBeenCalledWith('conversation-a')
+  })
+
+  it.each(['simple', 'rich'] as const)('restores the captured %s snapshot when sending fails', async (mode) => {
+    const snapshot = inputSnapshot(mode)
+    state.draftSnapshot = snapshot
+    state.sendTextMessage = vi.fn(async () => {
+      throw new Error('network failed')
+    })
+    mountInput({ input: { mode } })
+
+    state.inputEmit?.('send', 'hello')
+    await flushAsync()
+
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    expect(state.restoreDraft).toHaveBeenCalledWith(snapshot)
+    expect(state.draftSnapshot).toEqual(snapshot)
+    expect(state.sendSuccess).not.toHaveBeenCalled()
+  })
+
+  it('restores the draft when beforeSend blocks the message', async () => {
+    const snapshot = inputSnapshot('simple')
+    state.draftSnapshot = snapshot
+    mountInput({ hooks: { beforeSend: () => false } })
+
+    state.inputEmit?.('send', 'hello')
+    await flushAsync()
+
+    expect(state.sendTextMessage).not.toHaveBeenCalled()
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    expect(state.restoreDraft).toHaveBeenCalledWith(snapshot)
+  })
+
+  it('does not restore a failed send over a replacement draft', async () => {
+    let failSend: ((error: Error) => void) | undefined
+    state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((_resolve, reject) => {
+      failSend = reject
+    }))
+    state.draftSnapshot = inputSnapshot('simple')
+    mountInput()
+    state.inputEmit?.('send', 'hello')
+    await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+
+    const replacement = inputSnapshot('simple', 'next message')
+    state.draftSnapshot = replacement
+    failSend?.(new Error('network failed'))
+    await flushAsync()
+
+    expect(state.restoreDraft).not.toHaveBeenCalled()
+    expect(state.draftSnapshot).toBe(replacement)
+  })
+
+  it('does not clear a replacement draft from the success callback', async () => {
+    let finishSend: ((message: { id: string }) => void) | undefined
+    state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((resolve) => {
+      finishSend = resolve
+    }))
+    state.draftSnapshot = inputSnapshot('simple')
+    mountInput()
+    state.inputEmit?.('send', 'hello')
+    await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+
+    const replacement = inputSnapshot('simple', 'next message')
+    state.draftSnapshot = replacement
+    finishSend?.({ id: 'text-message' })
+    await flushAsync()
+
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    expect(state.draftSnapshot).toBe(replacement)
+    expect(state.sendSuccess).not.toHaveBeenCalled()
+  })
+
+  it('does not restore a failed send into another conversation', async () => {
+    let failSend: ((error: Error) => void) | undefined
+    state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((_resolve, reject) => {
+      failSend = reject
+    }))
+    state.draftSnapshot = inputSnapshot('simple')
+    mountInput()
+    state.inputEmit?.('send', 'hello')
+    await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+
+    state.currentConversation.value = { id: 'conversation-b', type: CONVERSATION_TYPE.SINGLECHAT }
+    failSend?.(new Error('network failed'))
+    await flushAsync()
+
+    expect(state.restoreDraft).not.toHaveBeenCalled()
+  })
+
+  it('does not send the same snapshot twice while the first send is pending', async () => {
+    let finishSend: ((message: { id: string }) => void) | undefined
+    state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((resolve) => {
+      finishSend = resolve
+    }))
+    state.draftSnapshot = inputSnapshot('simple')
+    mountInput()
+    state.inputEmit?.('send', 'hello')
+    await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+
+    state.draftSnapshot = inputSnapshot('simple', 'next message')
+    state.inputEmit?.('send', 'next message')
+    await flushAsync()
+
+    expect(state.sendTextMessage).toHaveBeenCalledOnce()
+    expect(state.clearDraft).toHaveBeenCalledOnce()
+    finishSend?.({ id: 'text-message' })
+    await flushAsync()
   })
 })
 
@@ -444,8 +669,10 @@ describe('voice send regression', () => {
     await vi.waitFor(() => expect(state.sendAudioMessage).toHaveBeenCalledOnce())
 
     expect(state.quotedMessage.value).toBeNull()
+    state.currentConversation.value = { id: 'conversation-b', type: CONVERSATION_TYPE.SINGLECHAT }
     finishSend?.({ id: 'voice-message' })
     await flushAsync()
+    expect(state.sendSuccess).toHaveBeenCalledWith('conversation-a')
   })
 
   it('does not clear a new quote selected while upload is pending', async () => {

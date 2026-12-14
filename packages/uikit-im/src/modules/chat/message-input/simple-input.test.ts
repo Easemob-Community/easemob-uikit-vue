@@ -16,9 +16,11 @@ afterEach(() => {
   host = undefined
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  delete (URL as any).createObjectURL
+  delete (URL as any).revokeObjectURL
 })
 
-function mountInput(config: { autoGrow?: boolean, maxHeight?: number } = {}) {
+function mountInput(config: { autoGrow?: boolean, maxHeight?: number } = {}, props: Record<string, unknown> = {}) {
   const inputRef = ref<InstanceType<typeof SimpleInput>>()
   host = document.createElement('div')
   document.body.appendChild(host)
@@ -26,6 +28,7 @@ function mountInput(config: { autoGrow?: boolean, maxHeight?: number } = {}) {
     render: () => h(SimpleInput, {
       ref: inputRef,
       config: { autoFocus: false, ...config },
+      ...props,
     }),
   })
   app.use(createPinia())
@@ -167,5 +170,36 @@ describe('simple input auto grow', () => {
     await nextTick()
 
     expect(textarea.style.height).toBe('150px')
+  })
+})
+
+describe('simple input send draft URL lifecycle', () => {
+  it('发送清空保留附件预览 URL，恢复后普通清空仍可回收', async () => {
+    const createObjectURL = vi.fn(() => 'blob:simple-photo')
+    const revokeObjectURL = vi.fn()
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: createObjectURL })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revokeObjectURL })
+    const { inputRef, root } = mountInput({}, { enableMultiBody: true })
+    const file = new File(['image'], 'photo.png', { type: 'image/png' })
+    const paste = new Event('paste', { bubbles: true })
+    Object.defineProperty(paste, 'clipboardData', {
+      value: {
+        items: [{ kind: 'file', type: file.type, getAsFile: () => file }],
+        getData: () => '',
+      },
+    })
+    root.dispatchEvent(paste)
+    await nextTick()
+    const snapshot = inputRef.value!.getDraftSnapshot()!
+    expect(snapshot.attachments).toHaveLength(1)
+
+    inputRef.value!.clearDraft({ preservePreviewUrls: true })
+
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+    inputRef.value!.restoreDraftSnapshot(snapshot)
+    expect(inputRef.value!.hasPreviewUrl('blob:simple-photo')).toBe(true)
+
+    inputRef.value!.clearDraft()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:simple-photo')
   })
 })

@@ -138,8 +138,20 @@ function handleSend() {
   // 过滤出实际出现在文本中的 mention（精确匹配，防止删除后残留/前缀误判）
   const activeMentions = filterActiveMentions(trimmed, mentionList.value)
   emit('send', trimmed, activeMentions.length > 0 ? activeMentions : undefined)
-  text.value = ''
-  mentionList.value = []
+}
+
+/** 发送时保留原始空白和提及信息，回填只对本次清空后的输入有效。 */
+function takeDraftForSend() {
+  const originalText = text.value
+  const mentions = mentionList.value
+  const generation = conversationGeneration
+  setText('', false)
+  return () => {
+    if (generation !== conversationGeneration || text.value || mentionList.value.length)
+      return
+    text.value = originalText
+    mentionList.value = mentions
+  }
 }
 
 /** 键盘事件：@提及弹层打开时阻止 Enter 换行，交给弹层处理 */
@@ -298,7 +310,7 @@ const nativePickerRequests = new Map<ChatMediaPickerSource, {
   conversationId: string | undefined
   generation: number
 }>()
-let mediaPickerLifecycleGeneration = 0
+let conversationGeneration = 0
 
 function clickNativeMediaInput(source: ChatMediaPickerSource) {
   const inputRef = source === 'album'
@@ -319,13 +331,13 @@ async function runExternalMediaPicker(
 ) {
   try {
     const files = await handler(mediaPickerRequests[source])
-    if (lifecycleGeneration !== mediaPickerLifecycleGeneration)
+    if (lifecycleGeneration !== conversationGeneration)
       return
     if (files.length > 0)
       emitPickedFiles(source, files, sourceConversationId)
   }
   catch (error) {
-    if (lifecycleGeneration !== mediaPickerLifecycleGeneration)
+    if (lifecycleGeneration !== conversationGeneration)
       return
     logger.error('[H5Input] media picker failed:', error)
     showToast(t('chat.input.mediaPickerFailed'), 'error')
@@ -338,17 +350,17 @@ function openMediaPicker(source: ChatMediaPickerSource) {
   if (!handler) {
     nativePickerRequests.set(source, {
       conversationId: sourceConversationId,
-      generation: mediaPickerLifecycleGeneration,
+      generation: conversationGeneration,
     })
     clickNativeMediaInput(source)
     return
   }
-  void runExternalMediaPicker(source, handler, sourceConversationId, mediaPickerLifecycleGeneration)
+  void runExternalMediaPicker(source, handler, sourceConversationId, conversationGeneration)
   activePanel.value = 'none'
 }
 
 watch(() => props.conversationId, () => {
-  mediaPickerLifecycleGeneration += 1
+  conversationGeneration += 1
 })
 
 /** 更多面板网格入口（按 features 开关显隐） */
@@ -406,7 +418,7 @@ function onFileSelected(source: ChatMediaPickerSource, event: Event) {
   const request = nativePickerRequests.get(source)
   nativePickerRequests.delete(source)
   if (files && files.length > 0) {
-    if (!request || request.generation === mediaPickerLifecycleGeneration)
+    if (!request || request.generation === conversationGeneration)
       emitPickedFiles(source, files, request?.conversationId)
     input.value = ''
   }
@@ -593,7 +605,7 @@ onMounted(() => {
 
 /** 组件卸载时清理计时器并使待返回的媒体选择结果失效 */
 onBeforeUnmount(() => {
-  mediaPickerLifecycleGeneration += 1
+  conversationGeneration += 1
   stopRecordTimer()
   if (typingThrottleTimer) {
     clearTimeout(typingThrottleTimer)
@@ -602,6 +614,7 @@ onBeforeUnmount(() => {
 })
 
 defineExpose({
+  takeDraftForSend,
   setText,
   getText,
   blur,

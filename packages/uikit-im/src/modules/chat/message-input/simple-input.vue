@@ -15,7 +15,7 @@ import AttachmentDraftList from './components/attachment-draft-list.vue'
 import type { MultiBodyAttachmentDraftItem } from './multi-body-draft'
 import { buildMultiBodyInputs, createAttachmentDraft, rebaseAttachmentPositions, resolveSimpleInputHeightChange, revokeDraftPreviewUrls, shouldApplyAttachmentMetadata } from './multi-body-draft'
 import { getClipboardAttachmentFiles, readVideoMetadata } from './attachment-draft'
-import type { SimpleInputDraftSnapshot } from './input-draft'
+import type { ClearInputDraftOptions, SimpleInputDraftSnapshot } from './input-draft'
 import { cloneMessageInputDraftSnapshot } from './input-draft'
 
 export interface SimpleInputProps {
@@ -312,9 +312,11 @@ function removeAttachment(id: string) {
   attachments.value = attachments.value.filter(item => item.id !== id)
 }
 
+let preservingSendPreviewUrls = false
+
 function clearAttachments() {
   attachmentGeneration.value += 1
-  if (!props.sending) {
+  if (!props.sending && !preservingSendPreviewUrls) {
     for (const url of getDraftPreviewUrls()) {
       if (!isDraftPreviewUrlRetained(url))
         URL.revokeObjectURL(url)
@@ -695,10 +697,16 @@ function hasPreviewUrl(url: string) {
   return attachments.value.some(item => item.previewUrl === url)
 }
 
-function clearDraft() {
-  text.value = ''
-  mentionList.value = []
-  clearAttachments()
+function clearDraft(options: ClearInputDraftOptions = {}) {
+  preservingSendPreviewUrls = options.preservePreviewUrls === true
+  try {
+    text.value = ''
+    mentionList.value = []
+    clearAttachments()
+  }
+  finally {
+    preservingSendPreviewUrls = false
+  }
 }
 
 /** 暴露方法（toggleExpand/expanded 供上层在卡片层渲染右上角展开角标） */

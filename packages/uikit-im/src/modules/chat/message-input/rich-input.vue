@@ -18,7 +18,7 @@ import { MULTI_BODY_ATTACHMENT_NODE, MultiBodyAttachmentNode } from './rich-inpu
 import type { MultiBodyAttachmentDraftItem } from './multi-body-draft'
 import { createAttachmentDraft, shouldApplyAttachmentMetadata, toMultiBodyAttachmentInputs } from './multi-body-draft'
 import { getClipboardAttachmentFiles, hasHtmlImage, readVideoMetadata } from './attachment-draft'
-import type { RichInputDraftSnapshot } from './input-draft'
+import type { ClearInputDraftOptions, RichInputDraftSnapshot } from './input-draft'
 import { cloneMessageInputDraftSnapshot } from './input-draft'
 
 export interface RichInputProps {
@@ -151,6 +151,7 @@ function triggerTyping() {
 }
 
 let restoringDraftSnapshot = false
+let preservingSendPreviewUrls = false
 
 /** Tiptap 编辑器实例 */
 const editor = useEditor({
@@ -334,7 +335,7 @@ function syncInlineImageFiles(html: string) {
       continue
     inlineImageFiles.delete(url)
     inlineImageBlobUrls.delete(url)
-    if (!props.sending && url.startsWith('blob:') && !isDraftPreviewUrlRetained(url))
+    if (!props.sending && !preservingSendPreviewUrls && url.startsWith('blob:') && !isDraftPreviewUrlRetained(url))
       URL.revokeObjectURL(url)
   }
 }
@@ -379,7 +380,7 @@ function syncInlineAttachments(document: RichDocumentNode) {
   collect(document)
 
   const removedItems = attachments.value.filter(item => !ids.has(item.id))
-  if (!props.sending)
+  if (!props.sending && !preservingSendPreviewUrls)
     revokeUnretainedAttachmentUrls(removedItems)
   attachments.value = attachments.value.filter(item => ids.has(item.id))
   for (const id of copiedAttachmentInputs.keys()) {
@@ -476,7 +477,7 @@ function clearAttachments() {
       return true
     }).run()
   }
-  if (!props.sending)
+  if (!props.sending && !preservingSendPreviewUrls)
     revokeUnretainedAttachmentUrls(attachments.value)
   attachments.value = []
   copiedAttachmentInputs.clear()
@@ -682,18 +683,24 @@ function hasPreviewUrl(url: string) {
   return inlineImageBlobUrls.has(url) || attachments.value.some(item => item.previewUrl === url)
 }
 
-function clearDraft() {
-  editor.value?.commands.clearContent()
-  if (!props.sending) {
-    inlineImageBlobUrls.forEach((url) => {
-      if (url.startsWith('blob:') && !isDraftPreviewUrlRetained(url))
-        URL.revokeObjectURL(url)
-    })
+function clearDraft(options: ClearInputDraftOptions = {}) {
+  preservingSendPreviewUrls = options.preservePreviewUrls === true
+  try {
+    editor.value?.commands.clearContent()
+    if (!props.sending && !preservingSendPreviewUrls) {
+      inlineImageBlobUrls.forEach((url) => {
+        if (url.startsWith('blob:') && !isDraftPreviewUrlRetained(url))
+          URL.revokeObjectURL(url)
+      })
+    }
+    inlineImageBlobUrls.clear()
+    inlineImageFiles.clear()
+    mentionList.value = []
+    clearAttachments()
   }
-  inlineImageBlobUrls.clear()
-  inlineImageFiles.clear()
-  mentionList.value = []
-  clearAttachments()
+  finally {
+    preservingSendPreviewUrls = false
+  }
 }
 
 watch(() => props.enableMultiBody, (enabled) => {

@@ -20,7 +20,7 @@ import type { MediaMessageType } from '../h5-input/media-picker'
 import SimpleInput from './simple-input.vue'
 import RichInput from './rich-input.vue'
 import EditingBar from './editing-bar.vue'
-import { canUseConversationForSend, resolveMultiBodySendPlan, sendWithConversationGuard, settleInputDraftSend } from './multi-body-send-plan'
+import { canSettleInputDraft, canUseConversationForSend, resolveMultiBodySendPlan, sendWithConversationGuard, settleInputDraftSend } from './multi-body-send-plan'
 import { buildStickerExt } from './sticker'
 import type { MessageInputDraft } from './input-draft'
 import { buildMessageInputDraft, canRestoreInputDraftSnapshot } from './input-draft'
@@ -280,10 +280,12 @@ function handleCancelEdit() {
 async function handleSendText(text: string, mentionList?: MentionContact[], context = createSendContext(true)): Promise<boolean> {
   if (editingMessage.value) {
     const target = editingMessage.value
+    const originalText = getText()
     try {
       await modifyTextMessage(target, text)
-      setText('')
-      emit('send-success', currentConversation.value?.id)
+      if (isCurrentConversation(context.conversationId) && getText() === originalText)
+        setText('')
+      emit('send-success', context.conversationId)
       return true
     }
     catch (e: any) {
@@ -337,7 +339,24 @@ async function sendComposedMultiBody(
   }
 }
 
-const sendingInput = ref<'simple' | 'rich' | null>(null)
+const sendingInput = ref<'simple' | 'rich' | 'h5' | null>(null)
+
+async function handleSendH5(text: string, mentionList?: MentionContact[]) {
+  const input = h5InputRef.value
+  if (!input || sendingInput.value || !currentConversation.value?.id)
+    return
+  const context = createSendContext(true)
+  sendingInput.value = 'h5'
+  try {
+    const restore = editingMessage.value ? undefined : input.takeDraftForSend()
+    const sent = await handleSendText(text, mentionList, context)
+    if (!sent && input === h5InputRef.value && isCurrentConversation(context.conversationId))
+      restore?.()
+  }
+  finally {
+    sendingInput.value = null
+  }
+}
 
 function releaseSendPreviewUrls(source: 'simple' | 'rich', urls: readonly string[]) {
   const input = source === 'simple' ? simpleInputRef.value : richInputRef.value
@@ -361,12 +380,22 @@ async function handleSendContent(
   if (!conversationId)
     return false
   const input = source === 'simple' ? simpleInputRef.value : richInputRef.value
-  const draftVersion = input?.getDraftVersion() ?? 0
+  const snapshot = input?.getDraftSnapshot() ?? null
   const previewUrls = input?.getDraftPreviewUrls() ?? []
   const context = createSendContext(false)
+  const canRestoreDraft = () => {
+    const currentInput = source === 'simple' ? simpleInputRef.value : richInputRef.value
+    return canSettleInputDraft(conversationId, currentConversation.value?.id, input, currentInput)
+  }
+  const restoreDraft = () => {
+    if (source === 'simple' && (snapshot === null || canRestoreInputDraftSnapshot(snapshot, 'simple')))
+      simpleInputRef.value?.restoreDraftSnapshot(snapshot)
+    if (source === 'rich' && (snapshot === null || canRestoreInputDraftSnapshot(snapshot, 'rich')))
+      richInputRef.value?.restoreDraftSnapshot(snapshot)
+  }
   sendingInput.value = source
   try {
-    return await settleInputDraftSend(async () => {
+    const succeeded = await settleInputDraftSend(snapshot, async () => {
       if (!multiBodyEnabled.value || !bodies)
         return handleSendText(text, mentionList, context)
       const plan = resolveMultiBodySendPlan(bodies)
@@ -391,10 +420,10 @@ async function handleSendContent(
         case 'file':
           return plan.body.data ? handleSendFile(MESSAGE_TYPE.FILE, plan.body.data, mentionList, undefined, context) : false
       }
-    }, () => {
-      input?.clearDraft()
+    }, () => input?.clearDraft({ preservePreviewUrls: true }), restoreDraft, canRestoreDraft)
+    if (succeeded && canRestoreDraft())
       emit('send-success', conversationId)
-    }, () => isCurrentConversation(conversationId) && input?.getDraftVersion() === draftVersion)
+    return succeeded
   }
   finally {
     releaseSendPreviewUrls(source, previewUrls)
@@ -701,7 +730,7 @@ async function onStickerSelect(sticker: EmojiStickerItem, packId: string) {
     )
     if (!msg)
       return
-    emit('send-success')
+    emit('send-success', context.conversationId)
     runAfterSend(msg)
   }
   catch (e: any) {
@@ -995,7 +1024,7 @@ function handleVoiceEnd(durationFromInput?: number) {
           },
         )
         if (msg) {
-          emit('send-success')
+          emit('send-success', context.conversationId)
           runAfterSend(msg)
         }
       }
@@ -1220,7 +1249,7 @@ defineExpose({
       :mention-open="showMentionPicker"
       :keyboard-height="props.keyboardHeight"
       :conversation-id="currentConversation?.id || ''"
-      @send="handleSendText"
+      @send="handleSendH5"
       @send-file="handleSendFile"
       @voice-start="handleVoiceStart"
       @voice-end="handleVoiceEnd"

@@ -10,6 +10,22 @@ export function canUseConversationForSend(expectedId: string, currentId?: string
   return Boolean(expectedId) && expectedId === currentId
 }
 
+interface InputDraftSnapshotSource {
+  getDraftSnapshot: () => unknown
+}
+
+export function canSettleInputDraft<T extends InputDraftSnapshotSource>(
+  expectedConversationId: string,
+  currentConversationId: string | undefined,
+  expectedInput: T | null | undefined,
+  currentInput: T | null | undefined,
+): boolean {
+  return canUseConversationForSend(expectedConversationId, currentConversationId)
+    && Boolean(expectedInput)
+    && expectedInput === currentInput
+    && !currentInput?.getDraftSnapshot()
+}
+
 export async function sendWithConversationGuard<T, R>(
   expectedId: string,
   getCurrentId: () => string | undefined,
@@ -54,13 +70,23 @@ export function resolveMultiBodySendPlan(bodies: readonly MultiBodySegmentInput[
   }
 }
 
-export async function settleInputDraftSend(
+export async function settleInputDraftSend<T>(
+  snapshot: T,
   send: () => Promise<boolean>,
   clearDraft: () => void,
-  canClearDraft: () => boolean = () => true,
+  restoreDraft: (snapshot: T) => void,
+  canRestoreDraft: () => boolean = () => true,
 ): Promise<boolean> {
-  const succeeded = await send()
-  if (succeeded && canClearDraft())
-    clearDraft()
-  return succeeded
+  clearDraft()
+  try {
+    const succeeded = await send()
+    if (!succeeded && canRestoreDraft())
+      restoreDraft(snapshot)
+    return succeeded
+  }
+  catch (error) {
+    if (canRestoreDraft())
+      restoreDraft(snapshot)
+    throw error
+  }
 }

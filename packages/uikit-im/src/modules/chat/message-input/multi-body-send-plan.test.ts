@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MESSAGE_TYPE } from '@easemob-community/uikit-core'
 import type { MultiBodySegmentInput } from '@easemob-community/uikit-core'
-import { canUseConversationForSend, resolveMultiBodySendPlan, sendWithConversationGuard, settleInputDraftSend } from './multi-body-send-plan'
+import { canSettleInputDraft, canUseConversationForSend, resolveMultiBodySendPlan, sendWithConversationGuard, settleInputDraftSend } from './multi-body-send-plan'
 
 const text: MultiBodySegmentInput = { type: MESSAGE_TYPE.TEXT, content: 'hello' }
 const image: MultiBodySegmentInput = { type: MESSAGE_TYPE.IMAGE, originalUrl: 'https://example.com/a.png' }
@@ -35,33 +35,71 @@ describe('resolveMultiBodySendPlan', () => {
 })
 
 describe('settleInputDraftSend', () => {
-  it('clears the draft only after a successful send', async () => {
+  it('clears the draft before a pending send settles and keeps it cleared on success', async () => {
+    const snapshot = { text: 'hello' }
     const clearDraft = vi.fn()
+    const restoreDraft = vi.fn()
+    let finishSend: ((succeeded: boolean) => void) | undefined
+    const send = vi.fn(() => new Promise<boolean>((resolve) => {
+      finishSend = resolve
+    }))
 
-    await expect(settleInputDraftSend(() => Promise.resolve(true), clearDraft)).resolves.toBe(true)
-    expect(clearDraft).toHaveBeenCalledTimes(1)
+    const result = settleInputDraftSend(snapshot, send, clearDraft, restoreDraft)
+    result.catch(() => {})
+
+    expect(clearDraft).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+    expect(restoreDraft).not.toHaveBeenCalled()
+
+    finishSend?.(true)
+    await expect(result).resolves.toBe(true)
+    expect(restoreDraft).not.toHaveBeenCalled()
   })
 
-  it('preserves the draft when sending is blocked or fails', async () => {
+  it('restores the captured snapshot when sending is blocked', async () => {
+    const snapshot = { text: 'hello' }
     const clearDraft = vi.fn()
+    const restoreDraft = vi.fn()
 
-    await expect(settleInputDraftSend(() => Promise.resolve(false), clearDraft)).resolves.toBe(false)
-    await expect(settleInputDraftSend(() => Promise.reject(new Error('upload failed')), clearDraft)).rejects.toThrow('upload failed')
-    expect(clearDraft).not.toHaveBeenCalled()
+    await expect(settleInputDraftSend(snapshot, () => Promise.resolve(false), clearDraft, restoreDraft)).resolves.toBe(false)
+
+    expect(clearDraft).toHaveBeenCalledOnce()
+    expect(restoreDraft).toHaveBeenCalledWith(snapshot)
+  })
+
+  it('restores the captured snapshot and rethrows when sending fails', async () => {
+    const snapshot = { text: 'hello' }
+    const clearDraft = vi.fn()
+    const restoreDraft = vi.fn()
+
+    await expect(settleInputDraftSend(snapshot, () => Promise.reject(new Error('upload failed')), clearDraft, restoreDraft)).rejects.toThrow('upload failed')
+
+    expect(clearDraft).toHaveBeenCalledOnce()
+    expect(restoreDraft).toHaveBeenCalledWith(snapshot)
+  })
+
+  it('does not restore over a newer draft or a draft from another conversation', async () => {
+    const clearDraft = vi.fn()
+    const restoreDraft = vi.fn()
+
+    await expect(settleInputDraftSend({ text: 'hello' }, () => Promise.resolve(false), clearDraft, restoreDraft, () => false)).resolves.toBe(false)
+
+    expect(clearDraft).toHaveBeenCalledOnce()
+    expect(restoreDraft).not.toHaveBeenCalled()
   })
 })
 
+describe('canSettleInputDraft', () => {
+  it('requires the original input instance, current conversation and an empty draft', () => {
+    const originalInput: { getDraftSnapshot: () => unknown } = { getDraftSnapshot: () => null }
+    const replacementInput: { getDraftSnapshot: () => unknown } = { getDraftSnapshot: () => null }
 
-describe('settleInputDraftSend context guard', () => {
-  it('does not clear a newer draft or a draft from another conversation', async () => {
-    const clearDraft = vi.fn()
-
-    await expect(settleInputDraftSend(() => Promise.resolve(true), clearDraft, () => false)).resolves.toBe(true)
-
-    expect(clearDraft).not.toHaveBeenCalled()
+    expect(canSettleInputDraft('conversation-a', 'conversation-a', originalInput, originalInput)).toBe(true)
+    expect(canSettleInputDraft('conversation-a', 'conversation-a', originalInput, replacementInput)).toBe(false)
+    expect(canSettleInputDraft('conversation-a', 'conversation-b', originalInput, originalInput)).toBe(false)
+    expect(canSettleInputDraft('conversation-a', 'conversation-a', originalInput, { getDraftSnapshot: () => ({ text: 'next' }) })).toBe(false)
   })
 })
-
 
 describe('canUseConversationForSend', () => {
   it('allows only the original non-empty conversation', () => {

@@ -361,14 +361,12 @@ watch([currentConversation, conversationInputRestriction], ([cvs, next], [previo
   }
 })
 
-/** 发送成功后清除原会话草稿 */
+/** 切走时已保存最新草稿，迟到的上传回调不能清除它或当前输入。 */
 function handleSendSuccess(conversationId?: string) {
-  if (!enableDraft.value)
+  if (!enableDraft.value || !conversationId || currentConversation.value?.id !== conversationId)
     return
-  const cvsId = conversationId || currentConversation.value?.id
-  if (!cvsId)
-    return
-  clearDraft(cvsId)
+  if (messageInputRef.value?.getDraftSnapshot() === null)
+    clearDraft(conversationId)
 }
 
 /** 置顶横幅配置 */
