@@ -25,15 +25,8 @@ const { displayName, avatarUrl } = useUserInfo(
   { source: 'mention-picker', subscribe: false },
 )
 
-const resolvedName = computed(() => {
-  if (props.contact.isAll)
-    return props.contact.remark || props.contact.name
-  if (props.contact.remark)
-    return props.contact.remark
-  return displayName.value !== props.contact.userId
-    ? displayName.value
-    : props.contact.name || displayName.value
-})
+// 与搜索、键盘选择和点击插入共用候选名称，保留外部配置的业务名称。
+const resolvedName = computed(() => props.contact.remark || props.contact.name || displayName.value)
 
 const resolvedAvatar = computed(() => avatarUrl.value || props.contact.avatar)
 const subtitle = computed(() =>

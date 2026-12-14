@@ -80,6 +80,7 @@ afterEach(() => {
 })
 
 function mountPicker(options: {
+  contacts?: MentionContact[]
   virtual?: boolean
   keyword?: string
   hasMore?: boolean
@@ -91,7 +92,7 @@ function mountPicker(options: {
   app = createApp({
     render: () => h(MentionPicker, {
       show: true,
-      contacts,
+      contacts: options.contacts ?? contacts,
       keyword: options.keyword ?? '',
       virtual: options.virtual ?? false,
       hasMore: options.hasMore ?? false,
@@ -156,6 +157,22 @@ describe('MentionPicker 虚拟路径', () => {
     await flushWork()
 
     expect(onLoadMore).not.toHaveBeenCalled()
+  })
+
+  it('搜索和键盘选择使用同一名称，选中后资料变化不改变草稿', async () => {
+    const name = ref('运营助手')
+    useUserInfo.mockReturnValue({ displayName: ref('资料昵称'), avatarUrl: ref(undefined) })
+    const { onSelect } = mountPicker({
+      virtual: true,
+      keyword: '运营',
+      contacts: [{ userId: 'bot', get name() { return name.value } }],
+    })
+    await flushWork()
+    expect(host?.textContent).toContain('运营助手')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    name.value = '已改名'
+    await flushWork()
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ userId: 'bot', name: '运营助手' }))
   })
 
   it('虚拟路径仍支持方向键和 Enter 选择', async () => {

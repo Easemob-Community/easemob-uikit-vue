@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createApp, h, ref } from 'vue'
+import { createApp, h, nextTick, ref } from 'vue'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MentionContact } from '../types'
@@ -37,13 +37,17 @@ function mountItem(contact: MentionContact) {
 }
 
 describe('MentionPickerItem', () => {
-  it('普通成员使用 useUserInfo 返回的昵称和头像', () => {
+  it('群成员资料补拉后展示更新的候选昵称和头像', async () => {
+    const nickname = ref('user-1')
     useUserInfo.mockReturnValue({
       displayName: ref('用户昵称'),
       avatarUrl: ref('https://example.com/avatar.png'),
     })
 
-    mountItem({ userId: 'user-1', name: 'user-1' })
+    mountItem({ userId: 'user-1', get name() { return nickname.value } })
+    expect(host?.textContent).toContain('user-1')
+    nickname.value = '用户昵称'
+    await nextTick()
 
     expect(useUserInfo).toHaveBeenCalledWith(
       expect.any(Function),
@@ -52,6 +56,12 @@ describe('MentionPickerItem', () => {
     )
     expect(host?.textContent).toContain('用户昵称')
     expect(host?.querySelector('img')?.getAttribute('src')).toBe('https://example.com/avatar.png')
+  })
+
+  it('保留外部配置的名称，避免展示名与插入名不一致', () => {
+    useUserInfo.mockReturnValue({ displayName: ref('资料昵称'), avatarUrl: ref(undefined) })
+    mountItem({ userId: 'bot', name: '运营助手' })
+    expect(host?.querySelector('.uikit-cell__title')?.textContent).toBe('运营助手')
   })
 
   it('外部备注优先于用户资料昵称', () => {

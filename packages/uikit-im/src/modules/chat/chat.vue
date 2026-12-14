@@ -681,6 +681,9 @@ function onMentionLoadMore() {
   })
 }
 
+// 按需建立联系人索引，避免搜索大群成员时对每个人扫描整张好友表。
+const mentionContactIndex = computed(() => new Map(stores.contact.contactList.map(c => [c.userId, c])))
+
 /** @提及列表：外部联系人优先，群成员走用户属性展示链（备注 > 用户资料昵称 > 群成员昵称 > ID） */
 const mentionContacts = computed<MentionContact[]>(() => {
   const externalContacts = props.config?.input?.mention?.contacts ?? []
@@ -690,15 +693,21 @@ const mentionContacts = computed<MentionContact[]>(() => {
     .getGroupMembers(currentConversation.value.id)
     .filter(m => m.userId !== currentUserId.value)
     .map((m) => {
-      const contact = stores.contact.getContact(m.userId)
-      const userInfo = stores.userInfo.getUserInfo(m.userId)
-      const displayName = contact?.remark || userInfo?.nickname || m.nickname || m.userId
-      return {
-        userId: m.userId,
-        name: displayName,
-        avatar: userInfo?.avatarUrl || contact?.avatar || m.avatarUrl,
-        remark: contact?.remark,
+      // 虚拟行只读取可见成员的资料。选中时由 picker 快照，避免后续改名影响草稿。
+      const userId = m.userId
+      const candidate = {
+        userId,
+        get name() {
+          return this.remark || stores.userInfo.getUserInfo(userId)?.nickname || m.nickname || userId
+        },
+        get avatar() {
+          return stores.userInfo.getUserInfo(userId)?.avatarUrl || mentionContactIndex.value.get(userId)?.avatar || m.avatarUrl
+        },
+        get remark() {
+          return mentionContactIndex.value.get(userId)?.remark
+        },
       }
+      return mentionVirtualEnabled.value ? candidate : { ...candidate }
     })
   return mergeMentionContacts(externalContacts, groupMembers)
 })

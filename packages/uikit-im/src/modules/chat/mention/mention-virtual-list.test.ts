@@ -172,6 +172,18 @@ describe('MentionVirtualList', () => {
     expect(indexes.at(-1)!).toBeLessThan(20)
   })
 
+  it('不提前读取屏幕外成员的昵称和头像', async () => {
+    const contacts = makeContacts(10000)
+    const read = vi.fn(() => 'offscreen')
+    Object.defineProperties(contacts[9999]!, {
+      name: { enumerable: true, get: read },
+      avatar: { enumerable: true, get: read },
+    })
+    mountList({ contacts })
+    await flushWork()
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('全员特殊项与同 ID 普通成员使用不同虚拟 key', async () => {
     mountList({
       contacts: [

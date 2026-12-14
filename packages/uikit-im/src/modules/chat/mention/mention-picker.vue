@@ -74,7 +74,7 @@ const displayTitle = computed(() => props.title || t('mention.title', '选择联
 
 /** 选择联系人 */
 function onSelect(contact: MentionContact) {
-  emit('select', contact)
+  emit('select', props.virtual ? { ...contact } : contact)
   emit('update:show', false)
 }
 

@@ -30,7 +30,7 @@ const { t } = useLocale()
 const virtualListRef = ref<InstanceType<typeof MessageVirtualList>>()
 
 const rows = computed(() => props.contacts.map(contact => ({
-  ...contact,
+  contact,
   __virtualKey: `${contact.isAll ? 'all' : 'user'}:${contact.userId}`,
 })))
 
@@ -60,7 +60,7 @@ defineExpose({ scrollToIndex })
     >
       <template #default="{ item, index }">
         <MentionPickerItem
-          :contact="item"
+          :contact="item.contact"
           :active="props.activeIndex === index"
           :mobile="props.mobile"
           @select="emit('select', $event)"
