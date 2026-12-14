@@ -16,6 +16,17 @@ function makeStore() {
 }
 
 describe('5.x 群成员分页返回值', () => {
+  it('登出前发起的首页请求不能覆盖新会话的成员', async () => {
+    const store = makeStore()
+    const domain = new GroupDomain({ groupManager: { getGroupMemberList: async () => ({ items: [] }) } } as never, store)
+    const pending = domain.fetchGroupMembers('g1')
+    domain.invalidateMemberRequests()
+    store.setGroupMembers('g1', [{ userId: 'new-user', role: GROUP_MEMBER_ROLE.MEMBER }])
+
+    expect(await pending).toEqual({ list: [], hasMore: false })
+    expect(store.getGroupMembers('g1').map(member => member.userId)).toEqual(['new-user'])
+  })
+
   it('设置管理员后重新拉取首页，返回当前页合并后的角色', async () => {
     const store = makeStore()
     const client = {

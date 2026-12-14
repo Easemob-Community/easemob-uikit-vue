@@ -391,7 +391,9 @@ export class Webim4Adapter implements SdkAdapter {
 
   async logout(): Promise<void> {
     adapterLog.info('[Webim4Adapter] logout')
+    this._domains?.group.invalidateMemberRequests()
     await this._client?.logout()
+    this._domains?.group.invalidateMemberRequests()
     // dispose 事件处理器 / 同步状态监听 / 用户资料监听
     this._disposeEventHandlers?.()
     this._disposeEventHandlers = undefined

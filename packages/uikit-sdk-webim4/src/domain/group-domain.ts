@@ -13,11 +13,13 @@ import {
 
 const groupDomainLog = createLogger('UIKit:Webim4GroupDomain')
 
-/** 飞行中的 fetchGroupInfo Promise，避免多个消息气泡/组件并发请求同一群详情 */
-const pendingGroupInfoRequests = new Map<string, Promise<UiGroup>>()
-
-/** 飞行中的 syncGroupAdmins Promise，避免多个组件并发请求同一群管理员 */
-const pendingGroupAdminRequests = new Map<string, Promise<void>>()
+// 每次登录独享去重表，旧 Promise 的 finally 只能清理旧表。
+function createGroupRequests() {
+  return {
+    info: new Map<string, Promise<UiGroup>>(),
+    admins: new Map<string, Promise<void>>(),
+  }
+}
 
 /** 飞行中的 fetchGroupAnnouncement Promise，避免多个组件并发请求同一群公告 */
 const pendingGroupAnnouncementRequests = new Map<string, Promise<string>>()
@@ -46,6 +48,13 @@ export interface GroupDomainOptions {
  * 行为镜像 websdk5 GroupDomain；参数形状差异（pageNum/cursor、字段命名）在本层收敛。
  */
 export class GroupDomain {
+  private requests = createGroupRequests()
+
+  /** @internal 使登出前的成员、管理员及群详情请求失效。 */
+  invalidateMemberRequests() {
+    this.requests = createGroupRequests()
+  }
+
   constructor(
     private client: Webim4Client,
     private store: GroupStoreLike,
@@ -129,7 +138,8 @@ export class GroupDomain {
 
   /** 获取单个群详情 */
   async fetchGroupInfo(groupId: string): Promise<UiGroup> {
-    const existing = pendingGroupInfoRequests.get(groupId)
+    const requests = this.requests
+    const existing = requests.info.get(groupId)
     if (existing)
       return existing
 
@@ -139,16 +149,17 @@ export class GroupDomain {
       if (!detail)
         throw new Error(`[Webim4GroupDomain] getGroupInfo 未返回群详情: ${groupId}`)
       const group = toUiGroup(detail)
-      this.store.updateGroup(groupId, group)
+      if (requests === this.requests)
+        this.store.updateGroup(groupId, group)
       return group
     })()
 
-    pendingGroupInfoRequests.set(groupId, promise)
+    requests.info.set(groupId, promise)
     try {
       return await promise
     }
     finally {
-      pendingGroupInfoRequests.delete(groupId)
+      requests.info.delete(groupId)
     }
   }
 
@@ -231,8 +242,11 @@ export class GroupDomain {
     cursor?: string,
     pageSize = 20,
   ): Promise<GroupMemberPage> {
+    const requests = this.requests
     const res = await this.connection.getGroupMembers({ groupId, cursor, limit: pageSize })
     const data = unwrap(res)
+    if (requests !== this.requests)
+      return { list: [], hasMore: false }
     const members = toUiGroupMembers(data?.members ?? [])
     const nextCursor = data?.cursor || undefined
     if (cursor) {
@@ -249,6 +263,8 @@ export class GroupDomain {
         groupDomainLog.warn('fetchGroupMembers 同步管理员失败', { groupId, error })
       }
     }
+    if (requests !== this.requests)
+      return { list: [], hasMore: false }
     if (!this.store.getGroupById(groupId)?.owner) {
       try {
         await this.fetchGroupInfo(groupId)
@@ -257,6 +273,8 @@ export class GroupDomain {
         groupDomainLog.warn('fetchGroupMembers 获取群主详情失败', { groupId, error })
       }
     }
+    if (requests !== this.requests)
+      return { list: [], hasMore: false }
     const ownerId = this.store.getGroupById(groupId)?.owner
     if (ownerId) {
       for (const member of this.store.getGroupMembers(groupId)) {
@@ -273,7 +291,8 @@ export class GroupDomain {
 
   /** 拉取并合并群管理员到成员缓存（4.x getGroupAdmin 仅返回 userId 列表） */
   private async syncGroupAdmins(groupId: string) {
-    const existing = pendingGroupAdminRequests.get(groupId)
+    const requests = this.requests
+    const existing = requests.admins.get(groupId)
     if (existing)
       return existing
 
@@ -285,6 +304,8 @@ export class GroupDomain {
       const res = await this.connection.getGroupAdmin({ groupId })
       const adminIds = (unwrap(res) ?? []).filter(Boolean)
       const adminMembers = toUiGroupMembersFromIds(adminIds, GROUP_MEMBER_ROLE.ADMIN)
+      if (requests !== this.requests)
+        return
       // 先追加缺失的管理员，再统一把角色置为 admin（已存在时仅更新角色）
       this.store.appendGroupMembers(groupId, adminMembers)
       for (const admin of adminMembers) {
@@ -293,12 +314,12 @@ export class GroupDomain {
       this.store.markGroupAdminSynced?.(groupId)
     })()
 
-    pendingGroupAdminRequests.set(groupId, promise)
+    requests.admins.set(groupId, promise)
     try {
       return await promise
     }
     finally {
-      pendingGroupAdminRequests.delete(groupId)
+      requests.admins.delete(groupId)
     }
   }
 

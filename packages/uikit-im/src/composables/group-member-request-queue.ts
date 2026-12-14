@@ -13,7 +13,7 @@ interface GroupMemberPaginationStore {
   ) => void
 }
 
-const requestQueues = new Map<string, Promise<unknown>>()
+const queuesByStore = new WeakMap<GroupMemberPaginationStore, Map<string, Promise<unknown>>>()
 
 export async function fetchGroupMembersQueued(
   domain: GroupMemberDomain,
@@ -22,8 +22,16 @@ export async function fetchGroupMembersQueued(
   cursor?: string,
   pageSize = 20,
 ): Promise<GroupMemberPage> {
+  let requestQueues = queuesByStore.get(store)
+  if (!requestQueues) {
+    requestQueues = new Map()
+    queuesByStore.set(store, requestQueues)
+  }
+  const isCurrent = () => queuesByStore.get(store) === requestQueues
   const previous = requestQueues.get(groupId)
   const executeRequest = async () => {
+    if (!isCurrent())
+      return { list: [], hasMore: false }
     let effectiveCursor = cursor
     if (cursor) {
       const current = store.getGroupMemberPagination(groupId)
@@ -41,6 +49,8 @@ export async function fetchGroupMembersQueued(
     }
 
     const result = await domain.fetchGroupMembers(groupId, effectiveCursor, pageSize)
+    if (!isCurrent())
+      return { list: [], hasMore: false }
     store.setGroupMemberPagination(groupId, {
       cursor: result.cursor,
       hasMore: result.hasMore,
@@ -62,6 +72,6 @@ export async function fetchGroupMembersQueued(
   }
 }
 
-export function clearGroupMemberRequestQueues() {
-  requestQueues.clear()
+export function clearGroupMemberRequestQueues(store: GroupMemberPaginationStore) {
+  queuesByStore.delete(store)
 }

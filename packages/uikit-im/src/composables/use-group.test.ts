@@ -1,5 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { clearGroupMemberRequestQueues } from './group-member-request-queue'
 import { useGroupStore } from '../store/group'
 
 const fetchGroupMembers = vi.fn()
@@ -45,6 +46,23 @@ describe('useGroup 群成员分页', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     fetchGroupMembers.mockReset()
+  })
+
+  it('登出使在途响应和排队任务失效，重新登录同群不等待旧请求', async () => {
+    const store = useGroupStore()
+    const first = createDeferred<any>()
+    fetchGroupMembers.mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ list: [], cursor: 'new', hasMore: true })
+    const { fetchGroupMembers: fetchMembers } = useGroup()
+    const pending = fetchMembers('g1')
+    const queued = fetchMembers('g1', 'old')
+    clearGroupMemberRequestQueues(store)
+    await fetchMembers('g1')
+    first.resolve({ list: membersFrom(1, 2), cursor: 'old', hasMore: true })
+    for (const result of await Promise.all([pending, queued]))
+      expect(result).toEqual({ list: [], hasMore: false })
+    expect(fetchGroupMembers).toHaveBeenCalledTimes(2)
+    expect(store.getGroupMemberPagination('g1').cursor).toBe('new')
   })
 
   it('成员请求成功后记录对应群的游标和 hasMore', async () => {

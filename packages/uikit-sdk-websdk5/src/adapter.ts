@@ -364,7 +364,9 @@ export class Websdk5Adapter implements SdkAdapter {
 
   async logout(): Promise<void> {
     adapterLog.info('[Websdk5Adapter] logout')
+    this._domains?.group.invalidateMemberRequests()
     await this._client?.logout()
+    this._domains?.group.invalidateMemberRequests()
     this._domains?.message.clearMultiBodyRetryCache()
     // dispose 事件处理器 / 同步状态监听 / 用户资料监听（旧 registerClientSetup 清理链）
     this._disposeEventHandlers?.()

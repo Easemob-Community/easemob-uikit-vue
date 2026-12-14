@@ -238,9 +238,10 @@ export function useUIKitProvider(
       clearMessageHistoryRequests(domains.message)
     clearAllHistoryCursors()
     // core 侧：SDK 登出 + 事件 dispose + client/presence/userInfo store 清理
+    clearGroupMemberRequestQueues(stores.group)
     await coreCtx.logout()
     // 场景侧：会话/消息/联系人/群组 store 清理
-    clearGroupMemberRequestQueues()
+    clearGroupMemberRequestQueues(stores.group)
     stores.conversation.clearConversations()
     stores.message.clearMessages()
     stores.contact.clearContacts()
