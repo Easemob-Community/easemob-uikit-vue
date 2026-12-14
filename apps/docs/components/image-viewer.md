@@ -65,5 +65,5 @@ const srcs = [
 - 退出预览：点击右上角关闭按钮或按 `ESC`；`←` / `→` 仅当 `show-navigator` 为 `true` 时切换图片
 - 点击遮罩默认关闭，可通过 `close-on-click-overlay` 关闭该行为；右上角关闭按钮不受此配置影响
 - `#footer` 插槽作用域提供 `index` / `loading` / `error`，业务侧可放置自定义操作（如图片消息的大图 / 原图切换按钮），默认渲染多图索引指示器
-- `download` 事件在下载动作触发时发出（包括业务 handler 接管），供业务感知；文件名从图片 URL 自动提取
+- `download` 事件在下载动作触发时发出，包括业务 handler 接管。已知文件名时可传 `download-filename`，省略时从当前图片 URL 提取
 - 图片加载失败时展示失败占位并触发 `load-error` 事件，业务侧可据此做降级切换（如切回低清图）

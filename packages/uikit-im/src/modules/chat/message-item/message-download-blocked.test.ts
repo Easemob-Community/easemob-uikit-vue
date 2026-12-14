@@ -57,6 +57,42 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('PC 图片预览下载', () => {
+  it.each([
+    [{ filename: '企业微信截图.v2.png', filetype: 'application/octet-stream' }, '企业微信截图.v2.png'],
+    [{ filename: '截图', filetype: 'image/png' }, '截图.png'],
+    [{ filetype: 'image/webp' }, 'image.webp'],
+  ])('资源 URL 无后缀时仍保存为 %j 对应的文件名 %s', async (metadata, expectedFilename) => {
+    const url = 'https://example.com/chatfiles/resource-id?size=large'
+    const fetchImage = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(['image'], { type: 'application/octet-stream' }),
+    })
+    vi.stubGlobal('fetch', fetchImage)
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = vi.fn(() => 'blob:download-image')
+      static revokeObjectURL = vi.fn()
+    })
+    const saveFile = vi.fn()
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      saveFile(this.href, this.download)
+    })
+    mountMessage(ImageMessage, makeMessage('img', {
+      localUrl: '',
+      bigImageUrl: url,
+      originalImageUrl: 'https://example.com/chatfiles/resource-id',
+      ...metadata,
+    }), {}, 'Chrome')
+
+    host!.querySelector<HTMLElement>('.image-message__container')!.click()
+    await nextTick()
+    document.body.querySelector<HTMLButtonElement>('button[title="下载"]')!.click()
+
+    await vi.waitFor(() => expect(saveFile).toHaveBeenCalledWith('blob:download-image', expectedFilename))
+    expect(fetchImage).toHaveBeenCalledWith(url, { mode: 'cors' })
+  })
+})
+
 describe('message downloadBlocked native takeover', () => {
   it.each([
     ['Android AppWebView', 'isAndroid'],

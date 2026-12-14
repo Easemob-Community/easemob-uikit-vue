@@ -27,6 +27,18 @@ const MAX_HEIGHT = 240
 /** 表情包（sticker）展示最大约束（方形小图，透明底不裁切） */
 const STICKER_MAX_SIZE = 120
 
+const imageExtensionsByMimeType = new Map([
+  ['image/apng', 'apng'],
+  ['image/avif', 'avif'],
+  ['image/bmp', 'bmp'],
+  ['image/gif', 'gif'],
+  ['image/jpeg', 'jpg'],
+  ['image/png', 'png'],
+  ['image/svg+xml', 'svg'],
+  ['image/tiff', 'tif'],
+  ['image/webp', 'webp'],
+])
+
 /** 表情包消息：发送侧经 ext.isSticker 标记，按表情渲染，不启用图片三级预览 */
 const isSticker = computed(() => props.message.ext?.[MESSAGE_EXT_KEY.IS_STICKER] === true)
 
@@ -73,6 +85,17 @@ const bigUrl = computed(() => {
 
 /** 原图 URL（用于预览高清/下载） */
 const originalUrl = computed(() => (props.message.body as ImageMessageBody).localUrl || (props.message.body as ImageMessageBody).originalImageUrl || '')
+
+const downloadFilename = computed(() => {
+  const { filename, filetype, isGif } = props.message.body as ImageMessageBody
+  const name = filename?.trim()
+  if (name && /[^/\\]\.[^./\\]+$/.test(name))
+    return name
+
+  const mimeType = filetype?.split(';')[0]?.trim().toLowerCase() || ''
+  const extension = imageExtensionsByMimeType.get(mimeType) ?? (isGif ? 'gif' : undefined)
+  return extension ? `${name?.replace(/\.+$/, '') || 'image'}.${extension}` : name
+})
 
 /** 圆角 class：config.messageList.bubbleShape 优先，未配置回落主题全局 bubbleShape（message-bubble-wrapper provide） */
 const injectedBubbleShape = inject<ComputedRef<BubbleShape | undefined>>(INJECTION_KEY.BUBBLE_SHAPE, computed(() => undefined))
@@ -222,6 +245,7 @@ function onPreviewError(index: number) {
       v-model:show="isPreviewing"
       v-model:index="previewIndex"
       :srcs="previewSrcs"
+      :download-filename="downloadFilename"
       :download-blocked="downloadBlocked"
       :show-navigator="false"
       @load-error="onPreviewError"

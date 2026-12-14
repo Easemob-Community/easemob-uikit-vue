@@ -24,6 +24,8 @@ export interface ImageViewerProps {
   showNavigator?: boolean
   /** 点击遮罩是否关闭 */
   closeOnClickOverlay?: boolean
+  /** 下载时使用的文件名，默认从当前图片 URL 提取 / Filename to use for downloads, defaults to the current image URL's basename. */
+  downloadFilename?: string
   /**
    * 通用下载策略：handler 在所有环境前置执行，true 接管、false 回落；
    * mode 配置内置 guide/toast，environments 配置触发内置提示的环境（默认微信）。
@@ -351,7 +353,7 @@ function rotateRight() {
 const guideVisible = ref(false)
 const guideUrl = ref('')
 
-/** 下载当前图片（文件名从 URL 提取） */
+/** 下载当前图片 */
 async function handleDownload() {
   const url = currentSrc.value
   if (!url) {
@@ -360,7 +362,9 @@ async function handleDownload() {
   }
   emit('download', url, currentIndex.value)
 
-  const filename = decodeURIComponent(url.split('/').pop()?.split('?')[0] || '') || `image-${currentIndex.value + 1}.jpg`
+  const filename = props.downloadFilename?.trim()
+    || decodeURIComponent(url.split('/').pop()?.split('?')[0] || '')
+    || `image-${currentIndex.value + 1}.jpg`
   const env = detectEnvironment()
 
   try {
