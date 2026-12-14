@@ -51,9 +51,15 @@ import { EmMessageList, EmUIKitProvider } from '@easemob-community/uikit-im'
 - `presence`：`boolean`，默认 `false` —— 消息头像在线状态点（微信/QQ 式消息流默认不带状态点；开启后仅对方头像展示，且需 Provider 全局 `enablePresence` 链路可用）
 - `messageGap`：`number`，默认 `12` —— 消息间距（px）
 - `messagePadding`：`number`，默认 `16` —— 列表内边距（px）
-- `messageStatus`：`MessageStatusConfig` —— 状态风格 / 排列 / 位置 / 文本
+- `messageStatus`：`MessageStatusConfig` —— 状态风格 / 排列 / 位置 / 文本 / 已读可见性
 
 完整配置（含历史加载、置顶条、搜索、@我定位等）见 [聊天模块](./chat-container) 的 `ChatConfig` API 表格。
+
+## 已读状态可见性
+
+`config.messageList.messageStatus.showReadStatus` 默认开启。设为 `false` 后，单聊隐藏已读标识和文案，群聊隐藏已读人数及详情入口，已打开的详情会关闭。发送成功的消息统一显示为已发送，发送中和失败状态照常显示。
+
+接入方可以按当前账号的业务角色或当前群内角色传入该配置。它只控制 UIKit 展示，底层仍按原有设置收发回执。
 
 ## 时间戳策略建议
 

@@ -152,6 +152,7 @@
 | direction       | `'horizontal' \| 'vertical'`                  | —   | 文本与图标的排列方向，默认 'horizontal'                                                                                                                                                                              |
 | position        | `'below' \| 'inline'`                         | —   | 状态相对消息气泡的位置，默认 'inline'（气泡末尾、与气泡底部对齐）；'below' 为气泡下方 / Position relative to the bubble, default 'inline' (at bubble end, bottom-aligned)                                                                 |
 | style           | `MessageStatusStyle`                          | —   | 消息状态图标风格。<br>- classic（默认）：沿用 check / doneAll 经典双勾映射；<br>- capsule：数字胶囊风格，未读=空心圆/实心圆点，已读=圆+对勾。                                                                                                          |
+| showReadStatus  | `boolean`                                     | —   | 是否显示单聊已读标识及群聊已读人数和详情，默认 true / Shows single-chat read indicators and group read counts and details. Defaults to true.                                                                                   |
 | readIconDisplay | `'latest' \| 'all'`                           | —   | 单聊己方「已读」状态图标的展示策略，默认 'latest'；仅单聊生效。<br>- latest：连续已读只在最新一条已读消息上展示已读 icon（仿抖音移动端）；<br>- all：每条已读消息都展示已读 icon。<br>Display strategy for the read icon on self messages in single chats. Default 'latest'. |
 
 #### config.messageList.quote {#config-messagelist-quote}

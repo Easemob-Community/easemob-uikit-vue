@@ -65,7 +65,7 @@ vi.mock('../../../composables/use-chat', async () => {
       isMessageSelected: () => false,
       enterMultiSelectMode: vi.fn(),
       fetchHistoryMessages,
-      fetchGroupReadDetail: vi.fn(),
+      fetchGroupReadDetail,
       recallMessage: vi.fn(),
       deleteMessage: vi.fn(),
       pinMessage: vi.fn(),
@@ -92,7 +92,7 @@ vi.mock('../../../composables/use-uikit', () => ({
         setGroupMessageReadUsers: vi.fn(),
         updateMessageById: vi.fn(),
       },
-      group: { getGroupMembers: () => [] },
+      group: { getGroupMembers: () => [{ userId: 'alice' }] },
     },
   }),
 }))
@@ -102,12 +102,26 @@ vi.mock('../message-item/message-bubble-wrapper.vue', async () => {
   return {
     default: {
       props: ['message'],
-      setup(props: any) {
+      emits: ['group-read-click'],
+      setup(props: any, { emit }: { emit: (event: string, msgId: string, groupId: string) => void }) {
         return () => h('div', {
           'class': 'mock-message',
           'data-msg-id': props.message.msgServerId || props.message.msgLocalId,
+          'onClick': () => emit('group-read-click', props.message.msgServerId, props.message.conversationId),
         }, props.message.body?.content)
       },
+    },
+  }
+})
+
+vi.mock('../group-read-receipt-modal/group-read-receipt-modal.vue', async () => {
+  const { h } = await import('vue')
+  return {
+    default: {
+      props: ['show', 'readList', 'unreadList'],
+      setup: (props: { show: boolean, readList: string[] }) => () => props.show
+        ? h('div', { class: 'mock-group-read-detail' }, props.readList.join(','))
+        : null,
     },
   }
 })
@@ -120,6 +134,8 @@ let host: HTMLDivElement | undefined
 const messageListRef = ref<InstanceType<typeof MessageList>>()
 const currentConversation = ref({ id: 'group-1', type: 'groupChat' })
 const fetchHistoryMessages = vi.fn()
+const fetchGroupReadDetail = vi.fn()
+const showReadStatus = ref<boolean>()
 
 function makeMessage(index: number, isSelf = false) {
   return {
@@ -211,6 +227,7 @@ async function mountMessages(count: number, enableHistory = false, historyMode?:
       config: {
         messageList: {
           showAvatar: false,
+          messageStatus: { showReadStatus: showReadStatus.value },
           virtualScrollThreshold: 100,
           loadHistory: { enable: enableHistory, mode: historyMode },
         },
@@ -231,6 +248,8 @@ async function mountMessages(count: number, enableHistory = false, historyMode?:
 }
 
 beforeEach(() => {
+  showReadStatus.value = undefined
+  fetchGroupReadDetail.mockReset()
   rafQueue = new Map()
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
@@ -274,6 +293,37 @@ beforeEach(() => {
       toJSON: () => ({}),
     } as DOMRect
   })
+})
+
+it('关闭已读展示会关闭群详情并使查询中的响应失效', async () => {
+  let resolveDetail!: (detail: { users: { userId: string }[], count: number }) => void
+  fetchGroupReadDetail
+    .mockResolvedValueOnce({ users: [{ userId: 'alice' }], count: 1 })
+    .mockReturnValueOnce(new Promise((resolve) => { resolveDetail = resolve }))
+  await mountMessages(1)
+  const row = host!.querySelector<HTMLElement>('.mock-message')!
+  const modal = () => host!.querySelector('.mock-group-read-detail')
+
+  row.click()
+  await flushWork()
+  expect(modal()?.textContent).toBe('alice')
+
+  showReadStatus.value = false
+  await flushWork()
+  expect(modal()).toBeNull()
+  row.click()
+  expect(fetchGroupReadDetail).toHaveBeenCalledTimes(1)
+
+  showReadStatus.value = true
+  await flushWork()
+  row.click()
+  expect(fetchGroupReadDetail).toHaveBeenCalledTimes(2)
+  showReadStatus.value = false
+  await flushWork()
+  resolveDetail({ users: [{ userId: 'alice' }], count: 1 })
+  await flushWork()
+
+  expect(modal()).toBeNull()
 })
 
 afterEach(() => {

@@ -58,6 +58,8 @@ export interface MessageStatusConfig {
    * - capsule：数字胶囊风格，未读=空心圆/实心圆点，已读=圆+对勾。
    */
   style?: MessageStatusStyle
+  /** 是否显示单聊已读标识及群聊已读人数和详情，默认 true / Shows single-chat read indicators and group read counts and details. Defaults to true. */
+  showReadStatus?: boolean
   /**
    * 单聊己方「已读」状态图标的展示策略，默认 'latest'；仅单聊生效。
    * - latest：连续已读只在最新一条已读消息上展示已读 icon（仿抖音移动端）；

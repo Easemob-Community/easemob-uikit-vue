@@ -201,8 +201,17 @@ const shouldShowTime = computed(() => {
   return true // 'always' | 'hover' | true 都默认显示，hover 样式通过 CSS 控制
 })
 
-/** 消息状态 */
-const messageStatus = computed(() => props.message.status)
+/** 消息状态展示配置 */
+const statusConfig = computed<MessageStatusConfig>(() => props.config?.messageStatus || {})
+const showReadStatus = computed(() => statusConfig.value.showReadStatus !== false)
+
+const messageStatus = computed(() => {
+  const { status } = props.message
+  // 隐藏已读时，回执到达前后的图标和文案保持一致。
+  if (!showReadStatus.value && (status === MESSAGE_STATUS.DELIVERED || status === MESSAGE_STATUS.READ))
+    return MESSAGE_STATUS.SENT
+  return status
+})
 
 /** 群聊已读回执是否激活（用圆圈替代普通状态）。发送失败消息优先展示失败重发图标，不走已读回执。 */
 const isGroupReadReceiptActive = computed(() => {
@@ -216,7 +225,7 @@ const isGroupReadReceiptActive = computed(() => {
     return false
   // 配置显式关闭时不展示已读回执，优先于消息自身回执数据，保证开关关闭即时生效
   // （enabled 为 undefined 的调用方保持旧行为：已带 requireGroupAck / groupReadCount 的消息仍激活）
-  if (props.groupReadReceiptConfig?.enabled === false)
+  if (props.groupReadReceiptConfig?.enabled === false || !showReadStatus.value)
     return false
   // 消息本身已请求回执或已有回执数据，直接激活
   if (props.message.requireGroupAck || (props.message.groupReadCount ?? 0) > 0)
@@ -255,9 +264,6 @@ const hideStatusByReceiptSwitch = computed(() =>
 const showStatus = computed(() =>
   isSelf.value && !isGroupReadReceiptActive.value && !hideStatusByReceiptSwitch.value,
 )
-
-/** 消息状态展示配置 */
-const statusConfig = computed<MessageStatusConfig>(() => props.config?.messageStatus || {})
 
 /**
  * 单聊已读 icon 收敛（仿抖音）：readIconDisplay 默认 'latest' 时，
@@ -426,7 +432,7 @@ const isGroupReadAll = computed(() =>
 
 /** 群已读标注点击 */
 function onGroupReadClick() {
-  if (props.message.conversationType === CONVERSATION_TYPE.GROUPCHAT) {
+  if (isGroupReadReceiptActive.value) {
     emit('group-read-click', props.message.msgServerId, props.message.to || props.message.conversationId)
   }
 }

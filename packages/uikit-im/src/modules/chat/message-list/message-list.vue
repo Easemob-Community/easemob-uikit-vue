@@ -66,7 +66,7 @@ export interface MessageListEmits {
 const { messages, currentConversation, isMultiSelectMode, toggleMessageSelection, isMessageSelected, enterMultiSelectMode, fetchHistoryMessages, fetchGroupReadDetail, recallMessage, deleteMessage, pinMessage, unpinMessage, translateTextMessage, transcribeVoiceMessage, resendMessage, getHistoryCursor } = useChat()
 const { setQuote, locateRequest, setHighlight } = useQuote()
 const { isMobile } = useViewport()
-const { h5, stores } = useUIKit()
+const { features, h5, stores } = useUIKit()
 const themeStore = useThemeStore()
 const { fetchGroupMembers } = useGroup()
 const { t } = useLocale()
@@ -408,6 +408,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   historyGeneration += 1
+  groupReadDetailRequest += 1
   contentResizeObserver?.disconnect()
   contentResizeObserver = null
   bindNativeScrollContainer(undefined)
@@ -565,8 +566,23 @@ function retryLoadHistory() {
 
 /** 群已读弹窗状态 */
 const showGroupReadModal = ref(false)
+const groupReadDetailGroupId = computed(() => {
+  const conversation = currentConversation.value
+  if (conversation?.type !== CONVERSATION_TYPE.GROUPCHAT || messageListConfig.value?.messageStatus?.showReadStatus === false)
+    return undefined
+  if (features.enableReadReceipt === false || props.config?.groupReadReceipt?.enabled === false)
+    return undefined
+  return conversation.id
+})
+let groupReadDetailRequest = 0
 const modalReadList = ref<string[]>([])
 const modalUnreadList = ref<string[]>([])
+watch(groupReadDetailGroupId, () => {
+  groupReadDetailRequest++
+  showGroupReadModal.value = false
+  modalReadList.value = []
+  modalUnreadList.value = []
+}, { flush: 'sync' })
 
 /** 删除确认弹窗状态 */
 const showDeleteConfirm = ref(false)
@@ -793,14 +809,17 @@ async function onResend(message: UiMessage) {
 
 /** 处理群已读点击 */
 async function onGroupReadClick(msgId: string, groupId: string) {
-  // 单聊不存在群已读回执，直接拦截避免误弹窗
-  if (currentConversation.value?.type !== CONVERSATION_TYPE.GROUPCHAT)
+  if (!msgId || groupReadDetailGroupId.value !== groupId)
     return
+  const request = ++groupReadDetailRequest
+  const isCurrentRequest = () => request === groupReadDetailRequest && groupReadDetailGroupId.value === groupId
   try {
     // 优先使用 store 缓存，避免重复翻页拉取；缓存为空时一次性拉取全部已读成员
     let readUsers = stores.message.getGroupMessageReadUsers(groupId, msgId)
     if (readUsers.length === 0) {
       const result = await fetchGroupReadDetail(msgId, groupId)
+      if (!isCurrentRequest())
+        return
       readUsers = [...new Set(
         (result?.users || [])
           // typeof 守卫：adapter 异常返回非字符串 userId 时丢弃，避免污染 Avatar/userInfo 链路
@@ -816,7 +835,6 @@ async function onGroupReadClick(msgId: string, groupId: string) {
     // SDK 返回 users 为已读用户列表，每个 GroupMessageReadUser 包含 userId；
     // 多端登录时同一账号会重复上报已读（每个设备一条记录），必须按 userId 去重后再展示，
     // 否则已读列表与已读计数会把设备数当成人数（记作不同人已读）。
-    modalReadList.value = readUsers
     // 未读列表 = 群成员 − 已读 − 消息发送者；成员优先取 store 缓存，缺失时拉取一页
     let members = stores.group.getGroupMembers(groupId)
     if (members.length === 0 && !isTerminalGroupConversation(groupId, stores)) {
@@ -828,6 +846,8 @@ async function onGroupReadClick(msgId: string, groupId: string) {
         logger.warn('[MessageList] fetchGroupMembers for unread list failed:', formatSdkError(e))
       }
     }
+    if (!isCurrentRequest())
+      return
     const readSet = new Set(readUsers)
     const senderId = messages.value.find(m => (m.msgServerId || m.msgLocalId) === msgId)?.from
     // 成员列表同样按 userId 去重，避免异常数据导致未读列表重复展示
@@ -836,6 +856,7 @@ async function onGroupReadClick(msgId: string, groupId: string) {
         .map(m => m.userId)
         .filter((id): id is string => !!id),
     )]
+    modalReadList.value = readUsers
     modalUnreadList.value = memberIds.filter(id => !readSet.has(id) && id !== senderId)
     showGroupReadModal.value = true
   }
