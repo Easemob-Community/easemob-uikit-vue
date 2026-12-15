@@ -140,7 +140,8 @@ d.ts 对 core 的引用保持裸包名 `@easemob-community/uikit-core`（vite-pl
 - **pnpm pack + npm publish 组合的原因**：子包间 `workspace:^` 互引只有 pnpm pack 会改写为真实
   版本号（npm publish 原样发出会让消费者解析失败）；浏览器 2FA 挑战是 npm CLI 能力（pnpm 9 不支持）。
   脚本打包后还会校验产物 manifest 不含 `workspace:`。
-- 拓扑序固化在脚本 `PACKAGES`：sdk-contract → core → sdk-websdk5 / sdk-webim4 → im → chatroom → mcp；
+- 拓扑序固化在脚本 `PACKAGES`：sdk-contract → sdk-websdk5 / sdk-webim4 → core → im → chatroom → mcp；
+  构建时先构建所选包的工作区依赖，即使依赖已发布或未选中上传。
   `npm view` 检查到版本已存在则自动跳过（幂等可重跑）；支持 `--only` / `--from` / `--skip-build`。
 - **门禁**：根 `pnpm.overrides` 不得残留任何 `file:` 本地 tgz（会污染 pnpm pack 的 workspace 版本改写，
   曾实测改写出旧版 `core@^2.8.6`）；`changelog:check`；暂存区无 dist/node_modules/.tgz；

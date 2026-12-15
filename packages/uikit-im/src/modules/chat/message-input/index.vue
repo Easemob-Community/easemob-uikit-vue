@@ -8,7 +8,7 @@ import { resolveMentionAtList, resolveMentionMetadata } from '../../../utils/men
 import { useQuote } from '../../../composables/use-quote'
 import { useUIKit } from '../../../composables/use-uikit'
 import { provideMessageInputPluginContext } from '../../../composables/use-chat-plugin'
-import { isDraftPreviewUrlRetained, useConversation } from '../../../composables/use-conversation'
+import { isDraftPreviewUrlRetained, useConversation, useInputDraftRecovery } from '../../../composables/use-conversation'
 import MentionPicker from '../mention/mention-picker.vue'
 import ConversationRestrictionBar from '../conversation-restriction-bar.vue'
 import type { ConversationInputRestriction } from '../../../composables/conversation-send-policy'
@@ -65,6 +65,7 @@ export interface MessageInputEmits {
 
 const { sendTextMessage, sendImageMessage, sendFileMessage, sendAudioMessage, sendVideoMessage, sendCmdMessage, sendMultiBodyMessage, currentConversation, editingMessage, exitEditMode, modifyTextMessage } = useChat()
 const { loadInputDraft: loadConversationInputDraft } = useConversation()
+const captureDraftRecovery = useInputDraftRecovery()
 const { features, capabilities } = useUIKit()
 const { quotedMessage, clearQuote, buildQuoteExt } = useQuote()
 const { isMobile } = useViewport()
@@ -347,14 +348,35 @@ async function handleSendH5(text: string, mentionList?: MentionContact[]) {
     return
   const context = createSendContext(true)
   sendingInput.value = 'h5'
+  const pendingDraft = editingMessage.value ? undefined : input.takeDraftForSend()
+  const recovery = pendingDraft && prepareDraftRecovery(context.conversationId, pendingDraft.draft)
   try {
-    const restore = editingMessage.value ? undefined : input.takeDraftForSend()
     const sent = await handleSendText(text, mentionList, context)
-    if (!sent && input === h5InputRef.value && isCurrentConversation(context.conversationId))
-      restore?.()
+    if (!sent && pendingDraft && recovery?.isCurrent()) {
+      if (input === h5InputRef.value && isCurrentConversation(context.conversationId))
+        pendingDraft.restore()
+      await recovery.recoverIfAway()
+    }
   }
   finally {
+    recovery?.release()
     sendingInput.value = null
+  }
+}
+
+function prepareDraftRecovery(conversationId: string, draft: MessageInputDraft) {
+  const recovery = captureDraftRecovery(conversationId, draft)
+  return {
+    isCurrent: recovery.isCurrent,
+    release: recovery.release,
+    async recoverIfAway() {
+      if (isCurrentConversation(conversationId))
+        return
+      // 先让 Chat 的切换监听保存离开时的编辑内容，再判断能否补回发送草稿。
+      await nextTick()
+      if (props.config?.enableDraft !== false && !isCurrentConversation(conversationId))
+        recovery.recover()
+    },
   }
 }
 
@@ -381,11 +403,13 @@ async function handleSendContent(
     return false
   const input = source === 'simple' ? simpleInputRef.value : richInputRef.value
   const snapshot = input?.getDraftSnapshot() ?? null
+  const draft = getDraftSnapshot() ?? { text, preview: text }
+  const recovery = prepareDraftRecovery(conversationId, { ...draft, snapshot: snapshot ?? undefined })
   const previewUrls = input?.getDraftPreviewUrls() ?? []
   const context = createSendContext(false)
   const canRestoreDraft = () => {
     const currentInput = source === 'simple' ? simpleInputRef.value : richInputRef.value
-    return canSettleInputDraft(conversationId, currentConversation.value?.id, input, currentInput)
+    return recovery.isCurrent() && canSettleInputDraft(conversationId, currentConversation.value?.id, input, currentInput)
   }
   const restoreDraft = () => {
     if (source === 'simple' && (snapshot === null || canRestoreInputDraftSnapshot(snapshot, 'simple')))
@@ -423,9 +447,16 @@ async function handleSendContent(
     }, () => input?.clearDraft({ preservePreviewUrls: true }), restoreDraft, canRestoreDraft)
     if (succeeded && canRestoreDraft())
       emit('send-success', conversationId)
+    if (!succeeded)
+      await recovery.recoverIfAway()
     return succeeded
   }
+  catch (error) {
+    await recovery.recoverIfAway()
+    throw error
+  }
   finally {
+    recovery.release()
     releaseSendPreviewUrls(source, previewUrls)
     sendingInput.value = null
   }
@@ -1094,8 +1125,10 @@ function getText(): string {
 }
 
 function getDraftSnapshot(): MessageInputDraft | null {
+  if (isMobile.value)
+    return h5InputRef.value?.getDraftSnapshot() ?? null
   const text = getText()
-  if (isMobile.value || !multiBodyEnabled.value)
+  if (!multiBodyEnabled.value)
     return text.trim() ? { text, preview: text } : null
   const snapshot = inputMode.value === 'simple'
     ? simpleInputRef.value?.getDraftSnapshot()
@@ -1116,7 +1149,7 @@ function getDraftSnapshot(): MessageInputDraft | null {
 
 function restoreDraftSnapshot(draft: MessageInputDraft | null): void {
   if (isMobile.value) {
-    h5InputRef.value?.setText(draft?.text || '', false)
+    h5InputRef.value?.restoreDraftSnapshot(draft)
     return
   }
   const snapshot = draft?.snapshot

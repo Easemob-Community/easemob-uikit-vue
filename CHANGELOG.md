@@ -1,5 +1,36 @@
 # Changelog
 
+## @easemob-community/uikit-im 3.18.0 (2026-12-15)
+
+### 新增
+
+- **大群 @提及**支持通过 `chatConfig.input.mention.virtual` 启用虚拟滚动和分页，按需补拉可见成员的昵称与头像。搜索范围为已加载的成员，选中后保留插入时的展示名称。
+- **消息已读展示**支持通过 `chatConfig.messageList.messageStatus.showReadStatus` 隐藏单聊已读标识和群聊已读详情，默认保留原有展示。
+
+### 修复
+
+- **发送与草稿**在 simple、rich 和 H5 输入中立即清空待发送内容。发送失败或被取消时优先保留用户继续编辑的内容，切换会话后可将待发送草稿补回来源会话。
+- **文本与 H5 输入**保留消息文本中的换行和空白，调整 H5 多行输入框圆角、行距及工具按钮热区。
+- **图片预览下载**优先使用消息中的文件名，并在缺少后缀时按可识别的 MIME 类型补齐。
+
+## @easemob-community/uikit-core 2.16.0 (2026-12-15)
+
+### 新增
+
+- `EmImageViewer` 支持通过 `downloadFilename` 指定下载文件名，默认从当前图片 URL 获取。
+
+## @easemob-community/uikit-sdk-websdk5 1.8.1 (2026-12-15)
+
+### 修复
+
+- 群成员分页失效后丢弃上一轮返回的成员、管理员和群详情，避免登出后旧请求回写。
+
+## @easemob-community/uikit-sdk-webim4 1.6.1 (2026-12-15)
+
+### 修复
+
+- 群成员分页失效后丢弃上一轮返回的成员、管理员和群详情，避免登出后旧请求回写。
+
 ## @easemob-community/uikit-im 3.17.0 (2026-12-10)
 
 ### 新增

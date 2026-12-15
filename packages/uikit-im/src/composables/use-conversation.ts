@@ -17,6 +17,8 @@ interface PersistedDraft {
 /** 草稿存储模式 */
 let draftStorageType: UIKitStorageType | 'none' = 'none'
 const draftCache = new Map<string, DraftCacheEntry>()
+const pendingPreviewUrls = new Map<string, number>()
+let draftSession = 0
 
 function cloneSnapshot(snapshot: MessageInputDraftSnapshot | undefined): MessageInputDraftSnapshot | undefined {
   return snapshot ? cloneMessageInputDraftSnapshot(snapshot) : undefined
@@ -25,8 +27,10 @@ function cloneSnapshot(snapshot: MessageInputDraftSnapshot | undefined): Message
 function revokeDraftPreviewUrls(draft: MessageInputDraft | undefined): void {
   if (!draft?.snapshot)
     return
-  for (const url of getDraftSnapshotPreviewUrls(draft.snapshot))
-    URL.revokeObjectURL(url)
+  for (const url of getDraftSnapshotPreviewUrls(draft.snapshot)) {
+    if (!pendingPreviewUrls.has(url))
+      URL.revokeObjectURL(url)
+  }
 }
 
 function revokeReplacedDraftPreviewUrls(previous: DraftCacheEntry | undefined, next: MessageInputDraft): void {
@@ -34,12 +38,14 @@ function revokeReplacedDraftPreviewUrls(previous: DraftCacheEntry | undefined, n
     return
   const retained = new Set(next.snapshot ? getDraftSnapshotPreviewUrls(next.snapshot) : [])
   for (const url of getDraftSnapshotPreviewUrls(previous.snapshot)) {
-    if (!retained.has(url))
+    if (!retained.has(url) && !pendingPreviewUrls.has(url))
       URL.revokeObjectURL(url)
   }
 }
 
 export function isDraftPreviewUrlRetained(url: string): boolean {
+  if (pendingPreviewUrls.has(url))
+    return true
   for (const draft of draftCache.values()) {
     if (draft.snapshot && getDraftSnapshotPreviewUrls(draft.snapshot).includes(url))
       return true
@@ -54,9 +60,43 @@ export function initDraftStorage(type: UIKitStorageType | 'none') {
 
 /** 清除所有草稿 */
 export function clearAllDrafts() {
+  draftSession += 1
   for (const draft of draftCache.values())
     revokeDraftPreviewUrls(draft)
   draftCache.clear()
+}
+
+/** 为发送中切走的草稿捕获原账号和会话，失败后只补回空缺。 */
+export function useInputDraftRecovery() {
+  const { stores, features } = useUIKit()
+  const { loadInputDraft, saveInputDraft } = useConversation()
+
+  return function captureDraftRecovery(conversationId: string, draft: MessageInputDraft) {
+    const { appKey, currentUser } = stores.client
+    const session = draftSession
+    const urls = draft.snapshot ? getDraftSnapshotPreviewUrls(draft.snapshot) : []
+    for (const url of urls)
+      pendingPreviewUrls.set(url, (pendingPreviewUrls.get(url) ?? 0) + 1)
+    const isCurrent = () => session === draftSession
+      && stores.client.appKey === appKey && stores.client.currentUser === currentUser
+    function recover() {
+      if (features.enableDraft === false || !isCurrent()
+        || !stores.conversation.conversationList.some(conversation => conversation.id === conversationId)
+        || loadInputDraft(conversationId))
+        return
+      saveInputDraft(conversationId, draft)
+    }
+    function release() {
+      for (const url of urls) {
+        const count = pendingPreviewUrls.get(url) ?? 0
+        if (count <= 1)
+          pendingPreviewUrls.delete(url)
+        else
+          pendingPreviewUrls.set(url, count - 1)
+      }
+    }
+    return { isCurrent, recover, release }
+  }
 }
 
 export function useConversation() {
@@ -89,6 +129,7 @@ export function useConversation() {
     const draftData: DraftCacheEntry = {
       ...draft,
       snapshot: cloneSnapshot(draft.snapshot),
+      ...(draft.h5Mentions ? { h5Mentions: draft.h5Mentions.map(mention => ({ ...mention })) } : {}),
       time: Date.now(),
     }
     revokeReplacedDraftPreviewUrls(previous, draftData)

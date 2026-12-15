@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MESSAGE_TYPE } from '@easemob-community/uikit-core'
 import type { MessageInputDraft } from '../../modules/chat/message-input/input-draft'
-import { clearAllDrafts, initDraftStorage, isDraftPreviewUrlRetained, useConversation } from '../use-conversation'
+import { clearAllDrafts, initDraftStorage, isDraftPreviewUrlRetained, useConversation, useInputDraftRecovery } from '../use-conversation'
 
 const mocks = vi.hoisted(() => ({
   updateConversation: vi.fn(),
@@ -29,6 +29,7 @@ vi.mock('../use-uikit', () => ({
     stores: {
       client: { appKey: 'app-key', currentUser: 'current-user' },
       conversation: {
+        conversationList: [{ id: 'c1' }],
         sortedConversationList: [],
         currentConversation: null,
         isSyncingConversations: false,
@@ -75,6 +76,42 @@ beforeEach(() => {
 })
 
 describe('conversation input drafts', () => {
+  it('recovers the original snapshot and retains its attachment previews', () => {
+    const revokeObjectURL = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const draft = snapshotDraft()
+    const conversation = useConversation()
+    conversation.saveInputDraft('c1', draft)
+    const recovery = useInputDraftRecovery()('c1', draft)
+    conversation.clearDraft('c1')
+    expect(conversation.loadInputDraft('c1')).toBeNull()
+    expect(revokeObjectURL).not.toHaveBeenCalled()
+
+    recovery.recover()
+    recovery.release()
+    expect(conversation.loadInputDraft('c1')).toMatchObject(draft)
+    expect(isDraftPreviewUrlRetained('blob:image-1')).toBe(true)
+  })
+
+  it('preserves a newer saved draft and ignores deleted conversations and previous sessions', () => {
+    const captureRecovery = useInputDraftRecovery()
+    const conversation = useConversation()
+    const draft = snapshotDraft()
+    const recovery = captureRecovery('c1', draft)
+    conversation.saveDraft('c1', 'new draft')
+    recovery.recover()
+    expect(conversation.loadDraft('c1')).toBe('new draft')
+
+    const deleted = captureRecovery('deleted', draft)
+    deleted.recover()
+    deleted.release()
+    expect(conversation.loadInputDraft('deleted')).toBeNull()
+
+    clearAllDrafts()
+    recovery.recover()
+    recovery.release()
+    expect(recovery.isCurrent()).toBe(false)
+    expect(conversation.loadInputDraft('c1')).toBeNull()
+  })
   it('keeps legacy string APIs while exposing a full snapshot and preview', () => {
     const conversation = useConversation()
     conversation.saveDraft('c1', 'legacy')

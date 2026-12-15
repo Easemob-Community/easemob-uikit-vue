@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   sendSuccess: vi.fn(),
   clearDraft: vi.fn(),
   restoreDraft: vi.fn(),
+  recoverDraft: vi.fn(),
   draftSnapshot: null as any,
   multiBodyCapability: false,
   sendTextMessage: vi.fn(),
@@ -63,6 +64,11 @@ vi.mock('../../../composables/use-chat', () => ({
 
 vi.mock('../../../composables/use-conversation', () => ({
   useConversation: () => ({ loadInputDraft: vi.fn(() => undefined) }),
+  useInputDraftRecovery: () => (conversationId: string, draft: unknown) => ({
+    isCurrent: () => true,
+    recover: () => state.recoverDraft(conversationId, draft),
+    release: () => {},
+  }),
   isDraftPreviewUrlRetained: () => false,
 }))
 
@@ -287,6 +293,7 @@ beforeEach(() => {
   state.errorHandler = vi.fn()
   state.sendSuccess = vi.fn()
   state.draftSnapshot = null
+  state.recoverDraft.mockClear()
   state.clearDraft = vi.fn(() => {
     state.draftSnapshot = null
   })
@@ -484,6 +491,30 @@ describe('resolveExt send error boundary', () => {
 })
 
 describe('H5 文本发送', () => {
+  it('切换会话导致发送取消时保留 H5 原文草稿', async () => {
+    state.mobile = true
+    let finish!: (allow: boolean) => void
+    const beforeSend = vi.fn(() => new Promise<boolean>((resolve) => { finish = resolve }))
+    mountInput({ hooks: { beforeSend } })
+    const textarea = host!.querySelector('textarea')!
+    textarea.value = '  hello  '
+    textarea.dispatchEvent(new Event('input'))
+    await nextTick()
+    host!.querySelector<HTMLButtonElement>('.h5-input__icon-btn--send')!.click()
+    await vi.waitFor(() => expect(beforeSend).toHaveBeenCalledOnce())
+
+    state.currentConversation.value = { id: 'conversation-b', type: CONVERSATION_TYPE.SINGLECHAT }
+    await nextTick()
+    textarea.value = 'new draft'
+    textarea.dispatchEvent(new Event('input'))
+    finish(true)
+    await flushAsync()
+
+    expect(state.sendTextMessage).not.toHaveBeenCalled()
+    expect(textarea.value).toBe('new draft')
+    expect(state.recoverDraft).toHaveBeenCalledWith('conversation-a', { text: '  hello  ', preview: '  hello  ', h5Mentions: [] })
+  })
+
   it.each(['', 'new draft'])('异步拦截后仅回填空输入，后续输入为 %s', async (nextText) => {
     state.mobile = true
     let finish!: (allow: boolean) => void
@@ -598,14 +629,18 @@ describe('optimistic input draft send', () => {
     expect(state.sendSuccess).not.toHaveBeenCalled()
   })
 
-  it('does not restore a failed send into another conversation', async () => {
+  it.each(['simple', 'rich'] as const)('saves the failed %s draft to its source conversation', async (mode) => {
     let failSend: ((error: Error) => void) | undefined
     state.sendTextMessage = vi.fn(() => new Promise<{ id: string }>((_resolve, reject) => {
       failSend = reject
     }))
-    state.draftSnapshot = inputSnapshot('simple')
-    mountInput()
-    state.inputEmit?.('send', 'hello')
+    const snapshot = inputSnapshot(mode)
+    state.draftSnapshot = snapshot
+    mountInput({ input: { mode } })
+    if (mode === 'rich')
+      state.inputEmit?.('send', '<p>hello</p>', 'hello')
+    else
+      state.inputEmit?.('send', 'hello')
     await vi.waitFor(() => expect(state.sendTextMessage).toHaveBeenCalledOnce())
     expect(state.clearDraft).toHaveBeenCalledOnce()
 
@@ -614,6 +649,7 @@ describe('optimistic input draft send', () => {
     await flushAsync()
 
     expect(state.restoreDraft).not.toHaveBeenCalled()
+    expect(state.recoverDraft).toHaveBeenCalledWith('conversation-a', { text: 'hello', preview: 'hello', snapshot })
   })
 
   it('does not send the same snapshot twice while the first send is pending', async () => {

@@ -39,9 +39,10 @@ const NPM_REGISTRY = 'https://registry.npmjs.org'
 
 const PACKAGES = [
   { dir: 'packages/uikit-sdk-contract', short: 'sdk-contract' },
-  { dir: 'packages/uikit-core', short: 'core' },
+  // core 的日志采集通过可选 peer 加载 websdk5，干净检出构建声明时也需要其 dist。
   { dir: 'packages/uikit-sdk-websdk5', short: 'sdk-websdk5' },
   { dir: 'packages/uikit-sdk-webim4', short: 'sdk-webim4' },
+  { dir: 'packages/uikit-core', short: 'core' },
   { dir: 'packages/uikit-im', short: 'im' },
   { dir: 'packages/uikit-chatroom', short: 'chatroom' },
   { dir: 'packages/mcp', short: 'mcp' },
@@ -89,8 +90,33 @@ function runCapture(cmd, cmdArgs) {
   return spawnSync(cmd, cmdArgs, { cwd: ROOT, encoding: 'utf-8', shell: false })
 }
 
+const packages = PACKAGES.map((entry) => {
+  const manifest = JSON.parse(readFileSync(resolve(ROOT, entry.dir, 'package.json'), 'utf-8'))
+  const dependencies = { ...manifest.dependencies, ...manifest.devDependencies, ...manifest.peerDependencies }
+  return {
+    ...entry,
+    name: manifest.name,
+    version: manifest.version,
+    workspaceDependencies: Object.keys(dependencies).filter(name => dependencies[name].startsWith('workspace:')),
+  }
+})
+const packagesByName = new Map(packages.map(pkg => [pkg.name, pkg]))
+const builtPackages = new Set()
+
+function buildPackage(pkg) {
+  if (builtPackages.has(pkg.name))
+    return
+  builtPackages.add(pkg.name)
+  for (const name of pkg.workspaceDependencies) {
+    const dependency = packagesByName.get(name)
+    if (dependency)
+      buildPackage(dependency)
+  }
+  run('pnpm', ['-F', pkg.name, 'build'])
+}
+
 // 解析包选择
-let selected = PACKAGES.map(p => ({ ...p }))
+let selected = packages
 const only = readFlagValue('--only')
 const from = readFlagValue('--from')
 if (only) {
@@ -106,12 +132,6 @@ else if (from) {
   selected = selected.slice(idx)
 }
 
-// 读取各包 name/version
-for (const p of selected) {
-  const pkgJson = JSON.parse(readFileSync(resolve(ROOT, p.dir, 'package.json'), 'utf-8'))
-  p.name = pkgJson.name
-  p.version = pkgJson.version
-}
 const imRelease = selected.find(p => p.short === 'im')
 let imReleaseCommit = ''
 
@@ -195,7 +215,7 @@ try {
 
     assertPackageReleaseVersion(p)
     if (!skipBuild)
-      run('pnpm', ['-F', p.name, 'build'])
+      buildPackage(p)
 
     // pnpm pack：改写 workspace: 协议为真实版本号
     run('pnpm', ['--dir', p.dir, 'pack', '--pack-destination', packDir])

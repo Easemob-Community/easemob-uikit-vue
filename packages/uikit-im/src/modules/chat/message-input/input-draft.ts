@@ -27,6 +27,7 @@ export interface MessageInputDraft {
   text: string
   preview: string
   snapshot?: MessageInputDraftSnapshot
+  h5Mentions?: MentionContact[]
 }
 
 export interface ClearInputDraftOptions {

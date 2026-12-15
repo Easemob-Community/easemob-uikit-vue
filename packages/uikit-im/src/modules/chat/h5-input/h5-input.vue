@@ -4,6 +4,7 @@ import { EmEmojiPicker as EmojiPicker, EmIcon as Icon, createLogger, useLocale, 
 import type { EmojiStickerItem } from '@easemob-community/uikit-core'
 import { filterActiveMentions } from '../../../utils/mention'
 import type { ChatConfig, ChatMediaPickerContext, ChatMediaPickerHandler, ChatMediaPickerSource, MentionContact } from '../types'
+import type { MessageInputDraft } from '../message-input/input-draft'
 import { resolveMediaMessageType } from './media-picker'
 import type { MediaMessageType } from './media-picker'
 
@@ -142,16 +143,27 @@ function handleSend() {
 
 /** 发送时保留原始空白和提及信息，回填只对本次清空后的输入有效。 */
 function takeDraftForSend() {
-  const originalText = text.value
-  const mentions = mentionList.value
-  const generation = conversationGeneration
+  const draft = buildDraftSnapshot()
   setText('', false)
-  return () => {
-    if (generation !== conversationGeneration || text.value || mentionList.value.length)
+  function restore() {
+    if (text.value || mentionList.value.length)
       return
-    text.value = originalText
-    mentionList.value = mentions
+    restoreDraftSnapshot(draft)
   }
+  return { draft, restore }
+}
+
+function buildDraftSnapshot(): MessageInputDraft {
+  return { text: text.value, preview: text.value, h5Mentions: [...mentionList.value] }
+}
+
+function getDraftSnapshot(): MessageInputDraft | null {
+  return text.value.trim() ? buildDraftSnapshot() : null
+}
+
+function restoreDraftSnapshot(draft: MessageInputDraft | null) {
+  setText(draft?.text || '', false)
+  mentionList.value = [...(draft?.h5Mentions ?? [])]
 }
 
 /** 键盘事件：@提及弹层打开时阻止 Enter 换行，交给弹层处理 */
@@ -615,6 +627,8 @@ onBeforeUnmount(() => {
 
 defineExpose({
   takeDraftForSend,
+  getDraftSnapshot,
+  restoreDraftSnapshot,
   setText,
   getText,
   blur,
