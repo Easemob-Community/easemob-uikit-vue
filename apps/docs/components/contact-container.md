@@ -1,6 +1,6 @@
 # 通讯录模块
 
-通讯录容器，聚合「通知 / 群组列表 / 好友列表」三大入口：首页入口导航 + 好友列表子视图（字母分组、在线状态默认关闭可显式开启、多选）+ 群组列表子视图 + 通知子视图，内置视图切换过场动画。
+`EmContactContainer` 提供一个完整的通讯录入口，可在同一组件中打开好友列表、群组列表和好友通知。应用可以决定点选好友后打开名片还是进入聊天，也可以按需要开启拼音分组、多选和头像在线状态。
 
 ![好友列表与字母索引](../guide/images/overview/contact-main.png)
 
@@ -39,7 +39,18 @@ function onCreateGroup() {
 </template>
 ```
 
-> Provider 需开启 `enable-contact`（默认开启）才会自动拉取好友与群组数据；`notice-count` 用于展示「通知」入口的徽标数量。
+Provider 默认开启好友和群组功能。好友列表的自动加载依赖 `enableContact`，群组列表依赖 `enableGroup`。`notice-count` 用于显示「通知」入口旁的数量。
+
+## 按需求配置通讯录
+
+| 想做什么 | 配置入口 |
+| --- | --- |
+| 在好友头像旁显示在线状态 | 给通讯录传入 `enable-presence`，同时保持 [Provider 的在线状态功能](./provider#在线状态)开启。取得好友状态后，头像旁会显示状态点 |
+| 用拼音排列好友、按 A–Z 分组 | 先[接入拼音库](#注入拼音-adapter)，再设置 `sort-by="pinyin"` 和 `group-by="alphabet"` |
+| 选择好友后打开聊天或名片 | 处理 `contact-click`，按业务决定后续操作 |
+| 按手机号或邮箱查找用户 | 使用[添加联系人弹窗](./add-contact-modal#按手机号-邮箱搜索)，传入应用自己的搜索函数 |
+
+应用已有自己的通讯录首页时，可以用[通讯录布局组件](./address-book-container)布置标题栏和内容区。
 
 ## 联系人列表项
 
@@ -47,16 +58,16 @@ function onCreateGroup() {
 
 <demo src="./demo/item.vue" title="联系人列表项" desc="静态展示在线状态（online / away / busy / offline）、备注名与副标题；select-mode 可切换单选 / 多选交互。" />
 
-## 联系人排序（sortBy）与拼音分组
+## 按拼音排序和分组 {#联系人排序-sortby-与拼音分组}
 
 联系人子列表（`EmContactList`）与通讯录容器的联系人子视图通过 `sortBy` / `groupBy` 控制排序与分组：
 
 - `sortBy`：`'none'`（保持 store 顺序）｜`'pinyin'`（按 remark/name 拼音字典序升序）｜`(a,b)=>number`（自定义比较器），默认 `'none'`
 - `groupBy`：`'alphabet'`（A-Z + `#` 字母分组）｜`'none'`（不分组）｜函数，默认 `'alphabet'`
 
-> **⚠️ 关键：UIKit 不内置任何拼音库。** 要让 `sortBy='pinyin'` 真正按中文拼音排序、让 `groupBy='alphabet'` 把中文姓归入 A-Z 分组，必须先调用 `setPinyinAdapter` 注入拼音 adapter。未注入时 `resolvePinyin` 返回 `null`，中文会降级为按原文 `localeCompare` 排序，并统一落入 `#` 分组。
+要让中文姓名按拼音排序并进入 A–Z 分组，请在渲染通讯录前调用 `setPinyinAdapter`。没有接入拼音库时，中文名称按原文排序，并出现在 `#` 分组。
 
-### 注入拼音 adapter
+### 接入拼音库 {#注入拼音-adapter}
 
 UIKit 把具体拼音库（pinyin-pro / tiny-pinyin / pinyinlite …）解耦成可注入的 adapter，接口：
 
@@ -94,7 +105,7 @@ setPinyinAdapter((text) => {
 
 <demo src="./demo/pinyin-sort.vue" title="对照组：未注入 vs 注入拼音 adapter" desc="同一批中文联系人，未注入 adapter 时全部落入 # 分组、不按拼音排序；注入 adapter 后按拼音字典序排序并按首字母 A-Z 分组（sort-by='pinyin' + group-by='alphabet'）。点击按钮切换。" />
 
-### 配套能力
+### 复用当前的排序和拼音处理 {#配套能力}
 
 - **拼音搜索**：注入 adapter 后，搜索框同时按完整拼音 / 首字母缩写匹配（`useContactFilter` / `useGroupFilter`）。
 - **清理缓存**：`resolvePinyin` 内部按文本缓存（上限 1000）。联系人备注 / 名称更新后可调用 `clearPinyinCache()`（同样从 `@easemob-community/uikit-im` 导出）刷新结果。
@@ -244,10 +255,10 @@ function onDecline(invite: UiContactInvite) {
 - `groupSubtitleFn` / `groupShowAvatar` / `groupShowMemberCount` / `groupItemSize`：群组项展示配置
 - `groupLoading` / `groupEnableLoadMore` / `groupFilterFn` / `groupEmptyText`：群组加载与过滤
 
-### 在线状态与自治拉取
+### 显示在线状态并自动加载列表 {#在线状态与自治拉取}
 
-- `enablePresence`：联系人头像是否展示在线状态，默认 `false`（即使 Provider 全局开启在线状态链路，好友列表也默认不展示，需显式传 `true` 开启）
-- `autoFetch` / `autoFetchGroups`：mount 时自动拉取联系人 / 群组列表，默认 `true`
+- `enablePresence` 默认关闭。设为 `true` 后，好友头像可以显示已取得的在线状态，同时依赖 Provider 的 `enablePresence`。
+- `autoFetch` 和 `autoFetchGroups` 默认开启，分别控制组件挂载时是否自动加载好友和群组。
 
 ## 事件
 

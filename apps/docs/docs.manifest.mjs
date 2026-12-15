@@ -41,6 +41,7 @@ export default {
           {
             text: '功能指南',
             items: [
+              { text: '单聊与群聊功能指南', link: '/guide/chat-features' },
               { text: '术语与数据模型', link: '/guide/data-model' },
               { text: '系统通知文案定制', link: '/guide/notice-customization' },
               { text: 'AI 流式消息', link: '/guide/ai-stream-message' },
@@ -205,12 +206,12 @@ export default {
             collapsed: false,
             items: [
               { text: '会话模块', link: '/components/conversation-container' },
-              { text: '聊天模块', link: '/components/chat-container' },
+              { text: '聊天页', link: '/components/chat-container' },
               { text: '消息列表 MessageList', link: '/components/message-list' },
               { text: '复合消息 MultiBodyMessage', link: '/components/multi-body-message' },
               { text: '通讯录模块', link: '/components/contact-container' },
               { text: '地址簿容器', link: '/components/address-book-container' },
-              { text: '群组模块', link: '/components/group-container' },
+              { text: '我的群组列表', link: '/components/group-container' },
               { text: '群管理模块', link: '/components/group-management' },
               { text: '黑名单模块', link: '/components/block-list' },
               { text: '添加联系人弹窗', link: '/components/add-contact-modal' },

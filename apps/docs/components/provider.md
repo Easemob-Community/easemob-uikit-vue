@@ -47,11 +47,13 @@ import { createPinia } from 'pinia'
 
 ## 常见配置
 
-### 单聊发送校验好友关系（enableContactRelationshipCheck）
+### 先加好友才能发消息 {#单聊发送校验好友关系-enablecontactrelationshipcheck}
 
-`enableContactRelationshipCheck` 默认 `false`，与环信控制台默认“不校验好友关系”的策略一致：非好友单聊仍可发送，删除好友也不会删除会话或历史消息。
+UIKit 默认允许非好友尝试发消息。删除好友后，原有的会话和聊天记录仍会保留。
 
-开启后，当联系人快照已加载且对方不是好友时，输入区显示添加好友提示；好友申请发出后仍需等待好友关系真正建立才恢复发送。主动限制依赖 `enableContact: true`，联系人尚未加载时不会误判。无论是否开启，发送错误 221 都会通过现有 Toast 兜底。
+要在发送前检查好友关系，请同时开启 `enableContact` 和 `enableContactRelationshipCheck`。联系人数据加载完成后，如果对方还不是好友，输入区会提示先加好友。等对方接受好友申请后才能继续发送。
+
+联系人数据尚未加载时，UIKit 不会提前拦截发送。如果服务端返回错误 221，UIKit 会显示错误提示。
 
 ```vue
 <EmUIKitProvider
@@ -63,6 +65,12 @@ import { createPinia } from 'pinia'
 ```
 
 该 prop 只控制 UIKit 的主动 UI 行为，不会修改环信控制台配置，接入时应与服务端策略保持一致。
+
+### 显示在线状态 {#在线状态}
+
+`enablePresence` 默认为 `true`，用来开启 UIKit 的在线状态功能。会话列表中的单聊头像默认跟随这项设置。要把状态点也显示在聊天记录里，还需单独打开[消息列表的头像状态点](./message-list#头像与在线状态)。状态点会在 UIKit 取得对方的状态数据后显示。
+
+如果项目不需要在线状态，可在 Provider 传入 `:enable-presence="false"`。
 
 ### 延迟初始化（autoInit）
 

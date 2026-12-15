@@ -1,6 +1,6 @@
 # 快速开始
 
-本节介绍如何在项目中安装并接入 `@easemob-community/uikit-im`。
+安装 UIKit、选择与你的 Web SDK 版本匹配的适配器，然后初始化并登录。接入后可以使用现成的会话列表和聊天页。
 
 ## 环境要求
 
@@ -22,7 +22,7 @@ pnpm add @easemob-community/uikit-im @easemob-community/uikit-sdk-websdk5 pinia 
 - **基础依赖**：`pinia` 与 `vue` 是 peerDependencies，需要在使用方项目中显式安装。
 - **SDK 适配器**：`@easemob-community/uikit-sdk-websdk5` / `@easemob-community/uikit-sdk-webim4` 是 optional peer 依赖，**不会被包管理器自动安装**，请按所用 SDK 版本二选一显式安装。
 - **内部依赖**：`@easemob-community/uikit-core` / `@easemob-community/uikit-sdk-contract` 是 `uikit-im` 的普通 dependencies，会随安装自动带上，**无需也不建议直接依赖**。
-- **统一导入入口**：3.7.11 起，core 的常用 store、工具函数和业务类型已从 `uikit-im` 主入口透出（如 `useUserInfoStore`、`UiContact`、`UiPresence` 等），业务代码一律从 `@easemob-community/uikit-im` 导入。
+- 从 3.7.11 起，`useUserInfoStore`、`UiContact` 和 `UiPresence` 等常用 API 都可以从 `@easemob-community/uikit-im` 导入。
 :::
 
 > [!IMPORTANT]
@@ -139,4 +139,4 @@ await logout()
 
 - 了解 [主题定制](./theme) 与暗色模式
 - 浏览 [组件文档](../components/button) 查看全部原子组件
-- 接入 [业务模块](../components/conversation-container) 快速搭建 IM 界面
+- 在[单聊与群聊功能指南](./chat-features)中找到会话列表、消息显示和群管理的接入方式

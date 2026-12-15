@@ -1,8 +1,8 @@
 # 术语与数据模型
 
-UIKit 的列表项（会话 / 联系人 / 消息）数据来自环信 Web SDK 的不同对象。本文档梳理核心术语边界与字段的默认展示规则，帮助设计、开发对接时避免概念混淆。
+在配置聊天界面时，「会话」「好友关系」「已读提示」很容易混在一起。这页说明这些词分别指什么、列表默认显示哪些信息，以及从哪里调整。
 
-> 术语对照源自《UIKit 认知对齐》评审资料，与 SDK 契约保持一致。涉及字段如需自绘，优先使用对应容器的插槽（`#item` / `#body` / `#message-*`），不要绕过内置样式。
+想替换某一项的显示内容，可以先找对应的插槽，例如 `#item`、`#body` 或 `#message-*`。更多界面配置见[单聊与群聊功能指南](./chat-features)。
 
 ## 术语对照
 
@@ -58,8 +58,8 @@ UIKit 的列表项（会话 / 联系人 / 消息）数据来自环信 Web SDK �
 | 消息正文 | ✅ 气泡内部 | 不可隐藏，由 `body.type` 决定形态 |
 | 发送者头像 | ✅（对方左 / 自己右） | `config.messageList.showAvatar` / `showSelfAvatar` / `avatarSize` |
 | 发送者昵称 | ⚡ 条件（群聊） | 群聊显示，单聊隐藏；`getUserDisplayName()` 自定义 |
-| 阶段性时间分组 | ✅ 居中文案 | `config.messageList.groupInterval` |
-| 精确时间戳 | ❌ 默认不展示 | `config.messageList.showTime: false / true / 'hover'` |
+| 时间分隔线 | ✅ 居中显示 | `config.messageList.groupInterval` 控制两条消息相隔多久时插入分隔线 |
+| 气泡旁的发送时间 | ❌ 默认隐藏 | `config.messageList.showTime` 设为 `true` 或 `'always'` 时一直显示，设为 `'hover'` 时在悬停时显示 |
 | 发送状态图标 | ✅（自己消息旁） | `config.messageList.messageStatus`（classic / capsule） |
 | 已送达 / 已读标记 | ⚡ 条件（控制台开启回执） | 单聊单勾 / 双勾 |
 | 群已读人数 | ❌ 默认关闭 | `config.groupReadReceipt.enabled` |

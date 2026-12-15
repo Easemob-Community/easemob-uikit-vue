@@ -1,14 +1,21 @@
 # 进阶指南
 
-本文面向需要深度定制业务行为的开发者，介绍 UIKit 的功能开关、数据源自定义与组合式函数体系。
+UIKit 安装完成后，可以在 Provider 集中开关常用功能，也可以为联系人、用户资料和在线状态接入自己的数据。下面按要改变的行为给出配置入口。
+
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 关闭草稿提示、在线状态或好友功能 | [功能开关](#功能开关) |
+| 在单聊显示「对方正在输入」 | [输入提示](#对方正在输入-typing-indicator) |
+| 让应用自己的接口提供联系人和用户资料 | [自定义数据源](#自定义数据源) |
+| 换掉内置界面上的文字 | [国际化定制](#国际化定制) |
 
 ## 功能开关
 
 `EmUIKitProvider` 通过 `enable*` 系列 prop 控制业务能力的启停，开关响应式生效，运行时切换即可：
 
-- `enableContact`：是否启用好友体系（默认 `false`）
-- `enableBlocklist`：是否启用黑名单（默认 `false`）
-- `enablePresence`：是否启用在线状态（默认 `false`）
+- `enableContact` 开启好友功能，默认开启。
+- `enableBlocklist` 开启黑名单功能，默认开启。
+- `enablePresence` 开启在线状态功能，默认开启。
 - `enableGroup`：是否启用群组体系（默认 `true`）
 - `enableUserInfo`：是否启用用户资料（昵称 / 头像）展示与拉取（默认 `true`）
 - `enableUserInfoSubscription`：是否启用陌生人用户资料变更订阅（默认 `true`）

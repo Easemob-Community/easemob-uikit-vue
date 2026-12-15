@@ -641,6 +641,7 @@ function collectNestedSections(member, path, depth, ctx, out) {
     members.push({
       name: childName,
       type,
+      defaultValue: ts.getJSDocTags(child).find(tag => tag.tagName.text === 'default')?.comment,
       doc: getDocText(child),
     })
   }
@@ -749,14 +750,15 @@ function buildModuleMarkdown(entry, root) {
       lines.push(`> ${section.doc}`)
       lines.push('')
     }
-    // 嵌套类型成员的默认值写在 JSDoc 第一行，默认值列以「—」占位；
+    // 嵌套字段只有明确标注 @default 时才填默认值，避免从说明里猜测。
     // 配置名引用（<a class="config-ref">）为 HTML 链接，不包反引号保持可点击
     const rows = [['属性', '类型', '默认值', '说明']]
     for (const member of section.members) {
       const typeCell = member.type.includes('config-ref')
         ? member.type
         : `\`${member.type}\``
-      rows.push([member.name, typeCell, '—', member.doc || '—'])
+      const defaultCell = typeof member.defaultValue === 'string' ? `\`${member.defaultValue}\`` : '—'
+      rows.push([member.name, typeCell, defaultCell, member.doc || '—'])
     }
     lines.push(alignTable(rows))
     lines.push('')

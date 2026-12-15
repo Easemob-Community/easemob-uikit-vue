@@ -1,14 +1,14 @@
 # 添加联系人弹窗
 
-`EmAddContactModal` 添加联系人弹窗：输入用户 ID（或按手机号 / 邮箱等业务字段搜索）并附验证信息，发起好友申请。
+使用 `EmAddContactModal` 搜索用户并发送好友申请。知道对方的环信用户 ID 时，可以直接填写 ID。应用按手机号或邮箱找人时，可以先用自己的接口查到对方的环信用户 ID。
 
-环信 SDK 的好友关系只认 `userId`，而业务侧添加联系人往往按手机号、邮箱或自有业务接口解析目标用户。组件为此提供三层接管能力（**全部可选，不传回落 SDK 默认**，对存量用法零破坏）：
+发送好友申请需要环信 `userId`。按应用需要选择下面的配置，省略时继续使用 SDK 自带的添加方式。
 
-| 接管层级      | 方式                                                        | 覆盖能力                 |
+| 想做什么 | 使用方式 | 生效范围 |
 | ------------- | ----------------------------------------------------------- | ------------------------ |
-| 全局接管      | Provider `dataSource.searchUsers` / `dataSource.addContact` | 所有弹窗实例统一生效     |
-| 组件级接管    | `search-fn` / `add-fn` props                                | 仅当前实例               |
-| UI 级完全接管 | `#body` / `#footer` / `#search-result` 插槽                 | 弹窗内容与操作区完全自绘 |
+| 所有添加好友弹窗使用相同规则 | Provider `dataSource.searchUsers` / `dataSource.addContact` | 所有弹窗实例统一生效     |
+| 给当前弹窗单独设置规则 | `search-fn` / `add-fn` props                                | 仅当前实例               |
+| 自定义弹窗的内容和操作区 | `#body` / `#footer` / `#search-result` 插槽                 | 弹窗内容与操作区完全自绘 |
 
 <demo src="./demo/item.vue" title="按手机号搜索添加" desc="业务侧通过 search-fn 接管「手机号 / 邮箱 → 环信 userId」解析，选择结果后自动填充用户 ID；add-fn 接管添加动作。" />
 
@@ -90,7 +90,7 @@ async function addWithBusiness(userId: string, message?: string) {
 </template>
 ```
 
-## 全局接管：Provider 级适配
+## 为所有弹窗统一设置搜索和申请 {#全局接管-provider-级适配}
 
 ```ts
 import { EmUIKitProvider } from '@easemob-community/uikit-im'
@@ -120,9 +120,9 @@ const dataSource = {
 </template>
 ```
 
-提交链路优先级：`add-fn` → `dataSource.addContact` → SDK 默认实现；搜索链路：`search-fn` → `dataSource.searchUsers`。
+提交申请时先使用当前弹窗的 `add-fn`，其次使用 Provider 的 `dataSource.addContact`，两者都省略时使用 SDK。搜索时，当前弹窗的 `search-fn` 优先于 Provider 的 `dataSource.searchUsers`。
 
-## UI 级完全接管
+## 自定义弹窗界面 {#ui-级完全接管}
 
 ```vue
 <em-add-contact-modal v-model:show="show" :add-fn="addWithBusiness">

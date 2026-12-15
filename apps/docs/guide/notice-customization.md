@@ -1,8 +1,8 @@
 # 系统通知文案定制
 
-群内系统通知（群创建、成员进出、群主变更、禁言、公告等）默认按内置多语言文案展示。UIKit 提供 `noticeConfig` 配置项，允许业务通过 `EmUIKitProvider` 定制文案话术（俏皮 / 严肃）、按条件过滤，或直接禁用某类事件通知。
+这里的系统提示是聊天记录中居中的文字，例如「某某加入群聊」。你可以改提示文字、隐藏指定事件，或替换提示在消息列表中的样式。桌面收到新消息时弹出的卡片，见[新消息提醒](../components/notification)。
 
-## 工作原理
+## UIKit 如何决定显示哪条提示 {#工作原理}
 
 所有系统通知统一流经单点管线 `insertChatNotice`，每条通知携带三部分信息：
 
@@ -17,7 +17,7 @@
 3. `renderText(context)` 返回非空字符串 → 覆盖内置文案；返回 `null` / `undefined` / `''` → 回落 `defaultText`；
 4. 最终文案为空 → 不插入。
 
-过滤在**插入前**执行，被过滤的通知不会进入消息 store，不会产生幽灵消息（不参与滚动、计数）。
+UIKit 会先判断是否显示，再把提示加入聊天记录。被隐藏的提示不会占据列表位置，也不会参与计数。
 
 ## NoticeConfig
 
@@ -92,7 +92,7 @@ const noticeConfig: NoticeConfig = {
 
 ## 使用示例
 
-### 俏皮话术（renderText）
+### 为不同群事件改写提示文字 {#俏皮话术-rendertext}
 
 按事件类型分支返回自定义文案，其余事件回落内置文案：
 
@@ -113,7 +113,7 @@ const noticeConfig: NoticeConfig = {
 }
 ```
 
-### 严肃话术
+### 改用简短的通知语气 {#严肃话术}
 
 同一条回调即可切换整体 tone，例如企业场景：
 
@@ -129,7 +129,7 @@ const noticeConfig: NoticeConfig = {
 }
 ```
 
-### 条件过滤（filter）
+### 按事件条件隐藏提示 {#条件过滤-filter}
 
 按结构化参数做条件判断，例如批量加入超过 10 人时不展示刷屏通知：
 
@@ -196,7 +196,7 @@ mergeLocaleMessages('en', { 'chat.notice.memberJoined': 'Welcome, {name}!' })
 
 两者可叠加使用：`mergeLocaleMessages` 负责全局 tone 替换，`noticeConfig` 负责细粒度定制与开关。
 
-## 渲染接管（#message-notice 插槽）
+## 自定义提示的显示样式 {#渲染接管-message-notice-插槽}
 
 通知消息默认渲染为居中的纯文本。业务可通过 `EmMessageRenderer` 的 `#message-notice` 插槽完全接管通知渲染（如加 emoji 徽章、富文本样式），与其他类型级插槽（`#message-txt` 等）能力对齐：
 

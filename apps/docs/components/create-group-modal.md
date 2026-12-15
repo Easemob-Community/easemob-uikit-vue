@@ -1,6 +1,6 @@
 # 创建群组弹窗
 
-`EmCreateGroupModal` 创建群组弹窗：多选联系人 → 配置群信息 → 创建群聊并自动进入会话。
+使用 `EmCreateGroupModal` 选择成员并创建群聊。应用可以预设群权限，也可以让创建者在弹窗里调整公开范围和邀请等设置。
 
 环信 SDK 创建群组支持公开 / 私有、入群审批、成员邀请、邀请确认、最大成员数等组合配置（对齐 `createGroup` 契约），组件提供三种配置 / 接管路径：
 
@@ -35,7 +35,7 @@ function onCreated(groupId: string) {
 </template>
 ```
 
-## 静态组合配置
+## 为新群预设规则 {#静态组合配置}
 
 `config` 支持 SDK `createGroup` 的全部组合配置，代码层静态指定：
 
@@ -55,7 +55,7 @@ function onCreated(groupId: string) {
 />
 ```
 
-## 弹窗内交互配置
+## 让创建者在弹窗里调整群设置 {#弹窗内交互配置}
 
 `config.showSettings: true` 时，弹窗内展示群设置区，用户可即时切换：
 
@@ -70,7 +70,7 @@ function onCreated(groupId: string) {
 />
 ```
 
-## 完全接管创建动作
+## 用应用自己的接口建群 {#完全接管创建动作}
 
 `create-fn` 完全接管创建逻辑，参数为统一契约 `CreateGroupParams`，返回 `{ groupId }`（需自行插入会话 / 跳转）：
 
@@ -93,7 +93,7 @@ async function createWithBusiness(params: CreateGroupParams) {
 </template>
 ```
 
-## 全局接管：Provider 级适配
+## 为所有弹窗统一设置建群接口 {#全局接管-provider-级适配}
 
 ```ts
 import { EmUIKitProvider } from '@easemob-community/uikit-im'
@@ -119,9 +119,9 @@ const dataSource = {
 </template>
 ```
 
-创建链路优先级：`create-fn` → `dataSource.createGroup` → SDK 默认实现（自动插入会话通知并跳转）。
+建群时先使用当前弹窗的 `create-fn`，其次使用 Provider 的 `dataSource.createGroup`。两者都省略时使用 SDK，按默认流程插入会话通知并跳转。
 
-## UI 级完全接管
+## 自定义建群界面 {#ui-级完全接管}
 
 ```vue
 <em-create-group-modal v-model:show="show" :create-fn="createWithBusiness">

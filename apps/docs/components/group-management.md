@@ -1,6 +1,6 @@
-# GroupManagement 群管理
+# 群管理
 
-群管理模块覆盖群详情页常见的管理能力：全员禁言、禁言列表、黑名单、白名单、共享文件与入群申请，以及群公告、群成员列表、群详情卡片等业务组件。所有组件均以 `Em` 前缀命名导出，需在 `EmUIKitProvider` 内使用（依赖登录态与群组 store）。
+在群详情内使用这些组件，可以查看成员和公告，也可以处理禁言、黑名单、白名单和入群申请。组件从 `EmUIKitProvider` 获取已登录用户和当前群的信息，根据用户在群里的角色显示可用入口。
 
 ![群详情抽屉与群管理入口](../guide/images/overview/group-main.png)
 
@@ -24,20 +24,27 @@ import { EmUIKitProvider, EmGroupManagementSection } from '@easemob-community/ui
 </template>
 ```
 
-> 管理入口按当前用户角色做权限门控：全员禁言、禁言列表、黑名单、入群申请对群主 / 管理员可见；白名单仅群主可见。
+## 哪些角色能看到管理入口？ {#群管理权限}
+
+| 入口 | 群主 | 管理员 | 普通成员 |
+| --- | --- | --- | --- |
+| 全员禁言、禁言列表、黑名单、入群申请 | 可见 | 可见 | 隐藏 |
+| 白名单 | 可见 | 隐藏 | 隐藏 |
+| 共享文件 | 可见 | 可见 | 可见 |
+
+表中说明的是 `EmGroupManagementSection` 的入口。应用可以通过组件的显示开关隐藏相应入口。共享文件中的具体操作还要看成员角色和文件归属。
 
 ## EmGroupManagementSection 群管理入口
 
-群管理入口区块，渲染「全员禁言」开关与各管理入口列表（带数量角标），点击入口后以二级页展示对应管理列表。二级页支持 `drawer`（抽屉）与 `modal`（居中弹窗）两种形态，通过 `display-mode` 切换。
+点击管理入口即可打开对应列表。默认使用侧边抽屉（`display-mode="drawer"`），也可改用居中弹窗（`display-mode="modal"`）。
 
 <!-- @include: ../.vitepress/gen/group-management-section.md -->
 
-> 权限门控：全员禁言开关、禁言列表、黑名单、入群申请入口对群主 / 管理员可见；白名单入口仅群主可见。
 > `group-operation` 事件的 `type` 取值：`mute-all` / `unmute-all` / `mute-member` / `unmute-member` / `block-member` / `unblock-member` / `remove-allowlist-member` / `accept-join-request` / `reject-join-request`。
 
-### 二级页接管插槽
+### 自定义管理列表页面 {#二级页接管插槽}
 
-以下插槽用于**完全接管**对应二级页的渲染。作用域类型为 `GroupManagementSectionSlotScope`：
+使用对应的插槽替换内置列表页面。每个插槽都可以读取 `GroupManagementSectionSlotScope` 提供的群 ID 和显示状态。
 
 | 插槽名 | 说明 |
 | --- | --- |
@@ -128,7 +135,7 @@ import { EmUIKitProvider, EmGroupManagementSection } from '@easemob-community/ui
 
 ## EmGroupMemberList 群成员列表
 
-群成员列表，内置搜索、触底加载、成员在线状态（presence 可视区域懒加载）与行尾 `⋮` 操作菜单（私聊 / 添加联系人 / 设管理员 / 禁言 / 拉黑 / 转让群主 / 移除，按角色与好友关系动态门控）。
+用户可以搜索群成员，滚动到底部时会加载更多。开启在线状态显示后，滚动到某位成员时才加载该成员的在线状态。点击成员右侧的 `⋮` 可以查看当前可用的操作，例如私聊、添加联系人、设为管理员或移除成员。可用操作取决于双方在群里的角色和好友关系。
 
 <!-- @include: ../.vitepress/gen/group-member-list.md -->
 

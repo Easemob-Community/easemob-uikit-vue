@@ -1,6 +1,6 @@
 # 会话模块
 
-会话列表容器，开箱即用的 IM 会话页：内置搜索、未读徽标、置顶 / 免打扰 / 删除（长按或右键）、草稿记忆与下拉刷新，数据由 SDK 自动同步驱动。
+`EmConversationContainer` 显示当前用户的单聊和群聊会话。用户可以搜索、查看未读消息数、置顶会话或设为免打扰。选中会话后，由[聊天页](./chat-container)显示对应的聊天记录和输入区。
 
 ![会话列表、未读徽标与空聊天区](../guide/images/overview/conversation-main.png)
 
@@ -35,6 +35,15 @@ function onSelect() {
 ```
 
 > 会话列表在 SDK 5.x 下由 WebSocket 自动同步：登录成功后会监听 `onConversationListSyncDidFinish` 并自动填充列表，无需手动拉取。
+
+## 调整列表上的提示 {#会话列表提示}
+
+| 想看到的效果 | 如何配置 |
+| --- | --- |
+| 在会话旁显示未读数量 | `unread-mode="count"`，默认显示数字 |
+| 只提示有未读消息 | `unread-mode="dot"`，用红点代替数字 |
+| 隐藏搜索框 | 传入 `:show-search="false"` |
+| 单独隐藏会话头像旁的在线状态点 | 在会话列表组件传入 `:enable-presence="false"`。省略时跟随 [Provider 的设置](./provider#在线状态) |
 
 ## 会话操作
 

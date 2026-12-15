@@ -1,6 +1,6 @@
 # 消息列表 MessageList
 
-消息列表组件，聊天模块的消息渲染区：虚拟滚动列表、各类型消息气泡（文本 / 图片 / 语音 / 视频 / 文件 / 位置 / 合并）、时间戳与头像控制、消息发送状态（经典 / 数字胶囊）与多选模式。数据由 `useChat()` 从消息 store 读取，配置通过 `config.messageList` 传入。
+消息列表显示聊天记录，包括各类消息气泡、发送者头像、发送时间和发送状态。聊天容器已内置消息列表，可以直接用 `config.messageList` 调整显示。自行搭建聊天页时，也可以单独使用 `EmMessageList`。
 
 ## 使用方式
 
@@ -28,56 +28,77 @@ import { EmMessageList, EmUIKitProvider } from '@easemob-community/uikit-im'
 </template>
 ```
 
-> 通常不需要单独使用 `EmMessageList` —— [聊天模块](./chat-container) 的 `EmChatContainer` 已经内置了消息列表、输入区与消息操作。单独使用 `EmMessageList` 适用于深度定制聊天页布局（如自定义输入区）的场景。
+如果页面同时需要消息列表、输入区和消息操作菜单，可以直接使用[聊天容器](./chat-container)。下面的示例适合自行安排聊天页布局的场景，例如使用自定义输入区。
 
-### 单条气泡能力演练场
+## 自定义消息列表 {#配置项速览}
 
-下面针对单条消息气泡 `EmMessageBubbleWrapper` 演示**多选态 / 引用卡片 / 状态组合 / 群已读圆圈**四类能力（演示数据为 mock，不依赖登录态）：
+使用聊天容器时，将下面的配置放在 `<EmChatContainer :config="chatConfig" />` 的 `chatConfig.messageList` 中。单独使用 `EmMessageList` 时，也通过 `:config` 传入同样的结构。
 
-<demo src="./demo/playground/bubble.vue" title="单条气泡能力演练场" desc="开启多选模式、切换己方消息状态、状态风格/排列/位置/文本与群已读回执开关，观察单条气泡的完整能力组合。" />
+- [只隐藏自己的头像，或显示对方的在线状态](#头像与在线状态)
+- [调整消息对齐、气泡和间距](#布局与气泡)
+- [显示发送时间，或调整时间分隔线](#时间戳策略建议)
+- [标记还没播放的语音](#语音播放提示)
+- [隐藏已读提示，或调整发送状态的样式](#已读状态可见性)
 
-## 配置项速览
+### 头像与在线状态
 
-`config.messageList` 常用视觉配置：
+默认显示双方的头像。将 `showSelfAvatar` 设为 `false` 可以只隐藏自己的头像。将 `showAvatar` 设为 `false` 会隐藏双方头像。用 `avatarSize` 设置头像尺寸，单位为像素。
 
-- `layout`：`'conversation' | 'left'`，默认 `'conversation'` —— 对话式左右分列 / 全部靠左对齐
-- `showAvatar`：`boolean`，默认 `true` —— 是否显示发送者头像（自己与对方的统一开关）
-- `showSelfAvatar`：`boolean`，默认 `true` —— 是否显示「自己」的头像；仅 `showAvatar` 开启时生效，设为 `false` 可隐藏自己的头像而对方照常显示（微信/QQ 式「隐藏我的头像」）
-- `showTime`：`boolean | 'always' | 'hover'`，默认 `false` —— 时间戳显示策略
-- `bubbleShape`：`'round' | 'square'`，默认 `'round'` —— 气泡圆角档位（16px / 8px）
-- `bubbleStyle`：`'filled' | 'plain'`，默认 `'filled'` —— 中性气泡（对方）带底色 / 无底色纯文字
-- `voiceUnreadDot`：`boolean`，默认 `true` —— 对方语音消息未播放红点（仅本会话实时收到的语音显示，点击播放后消失；历史/漫游消息与刷新后不显示）
-- `avatarSize`：`number`，默认 `36` —— 头像尺寸（px）
-- `presence`：`boolean`，默认 `false` —— 消息头像在线状态点（微信/QQ 式消息流默认不带状态点；开启后仅对方头像展示，且需 Provider 全局 `enablePresence` 链路可用）
-- `messageGap`：`number`，默认 `12` —— 消息间距（px）
-- `messagePadding`：`number`，默认 `16` —— 列表内边距（px）
-- `messageStatus`：`MessageStatusConfig` —— 状态风格 / 排列 / 位置 / 文本 / 已读可见性
+默认隐藏消息头像旁的在线状态点。要在对方的头像旁显示状态点，将 `presence` 设为 `true`。同时需要显示头像、开启 Provider 的在线状态功能，并且 UIKit 已取得对方的状态数据。
 
-完整配置（含历史加载、置顶条、搜索、@我定位等）见 [聊天模块](./chat-container) 的 `ChatConfig` API 表格。
+```vue
+<EmChatContainer
+  :config="{ messageList: { showSelfAvatar: false, presence: true } }"
+/>
+```
 
-## 已读状态可见性
+[配置 Provider 的在线状态功能](./provider#在线状态)
 
-`config.messageList.messageStatus.showReadStatus` 默认开启。设为 `false` 后，单聊隐藏已读标识和文案，群聊隐藏已读人数及详情入口，已打开的详情会关闭。发送成功的消息统一显示为已发送，发送中和失败状态照常显示。
+### 布局与气泡
 
-接入方可以按当前账号的业务角色或当前群内角色传入该配置。它只控制 UIKit 展示，底层仍按原有设置收发回执。
+| 想看到的效果 | 如何配置 |
+| --- | --- |
+| 自己在右，对方在左 | `layout: 'conversation'`，默认布局 |
+| 所有消息居左 | `layout: 'left'` |
+| 气泡圆角更小 | `bubbleShape: 'square'`。想要更大的圆角，用 `'round'`。省略时使用主题设置 |
+| 去掉对方气泡的底色 | `bubbleStyle: 'plain'`。默认 `'filled'`，保留底色 |
+| 调整消息之间或列表四周的留白 | 分别设置 `messageGap`、`messagePadding`，单位为像素。省略时使用主题间距 |
 
-## 时间戳策略建议
+### 标记还没播放的语音 {#语音播放提示}
 
-`showTime` 控制时间戳展示，推荐按场景选择：
+默认情况下，当前会话实时收到对方的语音消息后，气泡旁会显示一个红点。点击播放后红点消失。重新加载的历史语音不显示红点。将 `voiceUnreadDot` 设为 `false` 可以关闭这个提示。
 
-| 策略 | 配置 | 适用场景 |
-| --- | --- | --- |
-| 始终显示 | `showTime: 'always'` | 客服、审计等对时间敏感的场景 |
-| 悬停显示 | `showTime: 'hover'` | 桌面端常规聊天，减少界面噪音 |
-| 不显示 | `showTime: false` | 极简模式或业务侧自行渲染时间轴 |
+[查看消息列表完整配置](#config-messagelist)，包括历史加载、置顶横幅和消息搜索。
 
-内部默认规则（当 `showTime` 开启时）：
+## 隐藏已读提示 {#已读状态可见性}
 
-- 同一天内，相邻消息间隔 ≥ 5 分钟显示一次时间戳。
-- 跨天、跨会话首条消息强制显示时间戳。
-- 时间戳格式跟随 locale（中文「14:32」、英文「2:32 PM」等）。
+将 `messageStatus.showReadStatus` 设为 `false` 后，单聊隐藏已读标记和文字，群聊隐藏已读人数及详情入口，并关闭已经打开的已读详情。发送成功的消息统一显示为已发送，发送中和失败的提示照常显示。
 
-业务侧若需要更细粒度控制（如间隔 3 分钟、显示完整日期），可通过 `#message-time` 插槽或 `messageTimeFormatter` 自定义。
+```vue
+<EmChatContainer
+  :config="{ messageList: { messageStatus: { showReadStatus: false } } }"
+/>
+```
+
+可以按登录用户的角色或当前群里的角色传入配置。UIKit 仍按原有设置收发已读回执。要开启群聊的已读统计，请参阅[查看群成员的已读情况](./chat-container#群已读回执)。
+
+### 预览发送状态 {#单条气泡能力演练场}
+
+在下面的演示中切换发送状态、图标位置和排列方式，也可以查看群聊已读人数的显示效果。
+
+<demo src="./demo/playground/bubble.vue" title="消息气泡与发送状态" desc="切换发送中、已读或发送失败，观察图标和文字的位置。演示也包含引用卡片和多选操作。" />
+
+[查看发送状态配置](#config-messagelist-messagestatus)
+
+## 选择何时显示发送时间 {#时间戳策略建议}
+
+| 想看到的效果 | 如何配置 |
+| --- | --- |
+| 在每条消息旁显示发送时间 | `showTime: 'always'`，也可以传 `true` |
+| 鼠标移到消息上时显示 | `showTime: 'hover'`，适用于支持悬停的设备 |
+| 隐藏气泡旁的发送时间 | `showTime: false`，默认值 |
+
+列表中居中的时间分隔线由 `groupInterval` 单独控制，单位为毫秒。列表首条消息前会显示分隔线，相邻消息间隔超过设定值时会再显示一条。默认间隔为 5 分钟。
 
 ## API
 

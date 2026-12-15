@@ -138,6 +138,8 @@ nav/sidebar。组件页由「手写 markdown + demo 块 + 自动生成 API 表�
 
 ## 2. 组件文档写作规范（components/<name>.md）
 
+面向用户的中文术语、常见任务写法和审校示例见 [中文文档写作规范](../../../apps/docs/WRITING-GUIDE.md)。
+
 标准页面结构（参考 button.md）：
 
 - 一级标题 `# Button 按钮`（组件名 + 中文展示名）；
@@ -307,7 +309,9 @@ nav/sidebar。组件页由「手写 markdown + demo 块 + 自动生成 API 表�
 
 - 本地预览：`cd ../easemob-community-docs && pnpm dev`（改 md/demo 后重跑同步或重启 dev）；
 - 构建验证：`cd ../easemob-community-docs && pnpm build`（真实编译所有 demo，并检查公开内容边界与死链）；
-- ~~演练场验证~~（在线代码演练场已暂时下线，见 §2 状态注记）。
+- **组件演示验证**：在站壳对最新生产产物运行 `pnpm test:demos`。跟 SDK 适配器、Provider、共用演示容器或演练场有关的改动都要跑。构建时 `ClientOnly` 内的演示不会挂载，构建成功只能证明能编译。浏览器检查会确认预览有内容，并操作发送状态和群已读控件；新增交互也要在生产预览实际操作一次。
+- **离线演示**：文档站由共用演示入口注册离线适配器。即使 `:auto-init="false"`，Provider 挂载时仍需要适配器；演示数据通过本地样例和 store 提供。需要新增离线数据读取时，在站壳 `.vitepress/theme/demo-adapter.ts` 补齐实际用到的读取操作。
+- **发布**：站壳使用 `pnpm build:release`，该命令构建并执行浏览器检查。首次需要安装 Chromium，安装命令和产物位置见站壳 README。
 - API 表格校验：改组件后 `pnpm gen:api` 重跑，diff `.vitepress/gen/` 检查是否
   符合预期（表格对齐由脚本保证，手改必被覆盖）。
 

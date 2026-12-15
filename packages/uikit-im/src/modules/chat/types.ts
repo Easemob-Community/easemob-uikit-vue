@@ -223,22 +223,39 @@ export interface ChatConfig {
   }
   /** 消息列表配置 */
   messageList?: {
-    /** 消息布局模式，默认 'conversation' */
+    /**
+     * 设为 'conversation' 时，自己的消息在右、对方在左。设为 'left' 时，所有消息居左。
+     * Use 'conversation' for alternating sides or 'left' to align all messages on the left.
+     * @default 'conversation'
+     */
     layout?: MessageLayout
-    /** 是否显示头像（自己与对方的统一开关），默认 true */
+    /**
+     * 控制消息旁的头像。关闭时隐藏双方头像。
+     * Controls avatars next to messages. Turning it off hides both sides.
+     * @default true
+     */
     showAvatar?: boolean
     /**
-     * 是否显示「自己」的头像，默认 true；仅在 showAvatar 为 true 时生效。
-     * 设为 false 可隐藏自己的头像而对方头像照常显示（微信/QQ 式「隐藏我的头像」）。
+     * 只控制自己发出的消息旁的头像。showAvatar 开启时生效。
+     * Controls your own avatar when showAvatar is enabled.
+     * @default true
      */
     showSelfAvatar?: boolean
-    /** 时间显示策略，默认 false（不显示），可设置为 true / 'always' / 'hover' */
+    /**
+     * 控制气泡旁的发送时间。true 或 'always' 始终显示，'hover' 在鼠标悬停时显示。
+     * Shows the time next to a bubble. Use true or 'always' to keep it visible, or 'hover' to show it on pointer hover.
+     * @default false
+     */
     showTime?: TimeDisplayStrategy
-    /** 气泡形状（圆角档位：'round' = 16px / 'square' = 8px），默认 'round' / Bubble corner preset, default 'round' (16px); 'square' is 8px */
+    /**
+     * 气泡圆角。'round' 为 16px，'square' 为 8px。省略时跟随主题。
+     * Bubble corner radius: 16px for 'round' and 8px for 'square'. Uses the theme when omitted.
+     */
     bubbleShape?: BubbleShape
     /**
-     * 中性气泡（对方）样式：'filled' 带底色（默认）/ 'plain' 无底色纯文字。
-     * Neutral bubble (peer side) style: 'filled' with background (default) or 'plain' text-only without background.
+     * 对方的气泡是否带底色。'filled' 保留底色，'plain' 去掉底色。
+     * Use 'filled' for bubbles with a background or 'plain' to remove the background on incoming bubbles.
+     * @default 'filled'
      */
     bubbleStyle?: 'filled' | 'plain'
     /**
@@ -249,22 +266,35 @@ export interface ChatConfig {
      * Per-message override: provide INJECTION_KEY.VOICE_UNREAD_DOT one level deeper inside item slots.
      */
     voiceUnreadDot?: boolean
-    /** 头像尺寸（px），默认 36 */
+    /**
+     * 消息头像的尺寸，单位为像素。
+     * Message avatar size in pixels.
+     * @default 32
+     */
     avatarSize?: number
     /**
-     * 消息头像在线状态点：默认 false（不展示；微信/QQ 式消息流头像不带状态点）。
-     * 开启后仅对方头像展示状态点，且需 Provider 全局 enablePresence 链路可用。
-     * Whether to show presence dots on message avatars. Default false; only peer
-     * avatars show the dot, gated by the global enablePresence feature.
+     * 在对方头像旁显示在线状态点。需要显示头像、开启 Provider 的 enablePresence，并已取得对方状态。
+     * Shows a dot when the peer avatar is visible, Provider enables presence, and the peer status is available.
+     * @default false
      */
     presence?: boolean
     /** 左键点击消息头像是否打开用户名片，默认 true；右键菜单（查看资料/@提及）不受此开关影响 */
     avatarClickViewProfile?: boolean
-    /** 消息项之间的间距（px），默认 12 */
+    /**
+     * 消息之间的间距，单位为像素。省略时跟随主题。
+     * Gap between messages in pixels. Uses the theme when omitted.
+     */
     messageGap?: number
-    /** 消息列表内边距（px），默认 16 */
+    /**
+     * 消息列表四周的留白，单位为像素。省略时跟随主题。
+     * Padding around the message list in pixels. Uses the theme when omitted.
+     */
     messagePadding?: number
-    /** 时间分组间隔（毫秒），默认 5 分钟 */
+    /**
+     * 相邻消息间隔超过该值时，插入一条时间分隔线。单位为毫秒。
+     * Inserts a time divider when the gap between messages exceeds this value in milliseconds.
+     * @default 300000
+     */
     groupInterval?: number
     /** 虚拟滚动阈值，超过该消息数启用虚拟滚动，默认 100 */
     virtualScrollThreshold?: number
